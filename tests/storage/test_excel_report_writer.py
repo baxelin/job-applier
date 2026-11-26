@@ -57,7 +57,7 @@ class TestExcelReportWriter:
 
         sheet = load_workbook(tmp_path / "data" / "candidaturas.xlsx")["Vagas"]
         assert sheet.freeze_panes == "A2"
-        assert sheet.auto_filter.ref == "A1:S2"
+        assert sheet.auto_filter.ref == "A1:T2"
 
     def test_shows_external_job_ready_to_apply(self, writer, tmp_path):
         pending = application(
@@ -84,6 +84,37 @@ class TestExcelReportWriter:
         headers = [cell.value for cell in sheet[1]]
         row = {header: cell for header, cell in zip(headers, sheet[2], strict=True)}
         assert row["Link para aplicar"].value is None and row["Link para aplicar"].hyperlink is None
+
+    @pytest.mark.parametrize(
+        ("url", "platform"),
+        [
+            ("https://empresa.gupy.io/job/eyJqb2JJZCI6MX0=?jobBoardSource=linkedin", "Gupy"),
+            ("https://empresa.inhire.app/vagas/0e98b2c5/dev-junior?source=linkedin", "InHire"),
+        ],
+    )
+    def test_highlights_preferred_recruiting_platform(self, writer, tmp_path, url, platform):
+        pending = application(
+            status="pendente_aplicar_manualmente", apply_type="site_externo", external_apply_url=url
+        )
+
+        writer.write([pending], [])
+
+        sheet = load_workbook(tmp_path / "data" / "candidaturas.xlsx")["Vagas"]
+        headers = [cell.value for cell in sheet[1]]
+        row = {header: cell for header, cell in zip(headers, sheet[2], strict=True)}
+        assert headers.index("Plataforma") == headers.index("Link para aplicar") + 1
+        assert row["Plataforma"].value == platform
+        assert row["Plataforma"].fill.fgColor.rgb.endswith("C6EFCE")
+
+    def test_leaves_platform_empty_for_other_sites(self, writer, tmp_path):
+        other = application(apply_type="site_externo", external_apply_url="https://job-boards.greenhouse.io/x/1")
+
+        writer.write([other], [])
+
+        sheet = load_workbook(tmp_path / "data" / "candidaturas.xlsx")["Vagas"]
+        headers = [cell.value for cell in sheet[1]]
+        row = {header: cell for header, cell in zip(headers, sheet[2], strict=True)}
+        assert row["Plataforma"].value is None and row["Plataforma"].fill.fill_type is None
 
     def test_shows_linkedin_details_and_skipped_jobs_without_resume(self, writer, tmp_path):
         skipped = application(
