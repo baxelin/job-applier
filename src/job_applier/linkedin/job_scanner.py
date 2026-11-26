@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 
 from job_applier.linkedin.job_page_parser import JobExtractionError, JobPageParser
-from job_applier.linkedin.linkedin_browser import JobBrowser
+from job_applier.linkedin.linkedin_browser import JobBrowser, PageLoadError
 from job_applier.linkedin.pacer import Pacer
 from job_applier.linkedin.run_stop import StopRun
 from job_applier.linkedin.search_results_parser import JobCard, SearchResultsParser
@@ -49,8 +49,12 @@ class JobScanner:
     segue de página em página até os resultados acabarem, até max_pages_per_search. Só a busca que chega ao
     fim conta como percorrida: a interrompida pelo limite repete a mesma janela na próxima execução.
 
+    Página que não carrega (LinkedIn ou conexão lentos) é pulada sem registro: a vaga é reaberta na próxima
+    execução, e a busca em que isso aconteceu não conta como percorrida, para repetir a mesma janela.
+
     Para na hora ao primeiro sinal de captcha, logout ou bloqueio, ao atingir o limite diário,
-    ou quando várias páginas seguidas não forem reconhecidas (provável mudança de layout).
+    quando várias páginas seguidas não forem reconhecidas (provável mudança de layout) ou não carregarem
+    (site ou conexão fora do ar).
     Um erro inesperado também encerra a varredura, mas mantendo a contagem do que já foi feito.
     """
 
@@ -92,6 +96,8 @@ class JobScanner:
         self._jobs_recorded = 0
         self._resumes_left_today = 0
         self._consecutive_extraction_errors = 0
+        self._consecutive_load_errors = 0
+        self._load_errors = 0
         self._search_page_saved = False
 
     def run(self) -> ScanResult:
@@ -119,10 +125,23 @@ class JobScanner:
         hours = self._window.hours_for(search)
         window = f"publicadas nas últimas {hours} h" if hours else "sem limite de data"
         logger.info("Busca: %s (%s), %s", search.keywords, search.location, window)
+        load_errors_before = self._load_errors
+        self._scan_pages(search, hours)
+        if self._load_errors == load_errors_before:
+            self._window.mark_completed(search, started_at)
+        else:
+            logger.info("Houve páginas que não carregaram: a próxima execução repete esta busca na mesma janela.")
+
+    def _scan_pages(self, search: SearchQuery, hours: int | None) -> None:
         previous_ids: list[str] | None = None
         for page in range(self._settings.scan.max_pages_per_search):
             self._pacer.between_actions()
-            snapshot = self._browser.open_search(self._url_builder.build(search, page, hours))
+            try:
+                snapshot = self._browser.open_search(self._url_builder.build(search, page, hours))
+            except PageLoadError as error:
+                self._handle_load_error(error)
+                return
+            self._consecutive_load_errors = 0
             self._guard.check(snapshot)
             self._save_first_search_page()
             cards = self._search_parser.cards(snapshot.html)
@@ -132,7 +151,6 @@ class JobScanner:
             previous_ids = ids
             for card in cards:
                 self._consider(card)
-        self._window.mark_completed(search, started_at)
 
     def _consider(self, card: JobCard) -> None:
         if self._applications.exists(JobPosting.url_for(card.linkedin_id)):
@@ -166,7 +184,12 @@ class JobScanner:
         self._ensure_can_continue()
         self._pacer.between_actions()
         logger.info("Abrindo vaga %s.", job_id)
-        snapshot = self._browser.open_job(job_id)
+        try:
+            snapshot = self._browser.open_job(job_id)
+        except PageLoadError as error:
+            self._handle_load_error(error)
+            return
+        self._consecutive_load_errors = 0
         self._guard.check(snapshot)
         try:
             posting = self._job_parser.parse(snapshot.html, job_id, self._today())
@@ -252,6 +275,16 @@ class JobScanner:
             raise StopRun(
                 f"{self._consecutive_extraction_errors} páginas de vaga seguidas não foram reconhecidas; "
                 f"o layout do LinkedIn pode ter mudado. Última página salva em {snapshot}.",
+            )
+
+    def _handle_load_error(self, error: PageLoadError) -> None:
+        self._load_errors += 1
+        self._consecutive_load_errors += 1
+        logger.warning("%s Fica para a próxima execução.", error)
+        if self._consecutive_load_errors >= self._settings.scan.max_consecutive_extraction_errors:
+            raise StopRun(
+                f"{self._consecutive_load_errors} páginas seguidas não carregaram; o LinkedIn ou a conexão "
+                f"podem estar fora do ar. Última: {error.url}",
             )
 
     def _result(self, status: ScanStatus, reason: str) -> ScanResult:

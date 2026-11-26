@@ -1,8 +1,9 @@
+import socket
 from pathlib import Path
 
 import pytest
 
-from job_applier.linkedin.linkedin_browser import LinkedInBrowser
+from job_applier.linkedin.linkedin_browser import LinkedInBrowser, PageLoadError
 from job_applier.linkedin.search_results_parser import SearchResultsParser
 from tests.linkedin.pages import job_page
 
@@ -122,6 +123,15 @@ def browser(tmp_path):
         yield opened
 
 
+@pytest.fixture
+def silent_server():
+    """Aceita a conexão e nunca responde, como o LinkedIn quando a página trava carregando."""
+    with socket.socket() as server:
+        server.bind(("127.0.0.1", 0))
+        server.listen(8)
+        yield f"http://127.0.0.1:{server.getsockname()[1]}/jobs/view/77/"
+
+
 def local_page(tmp_path: Path, name: str, html: str) -> str:
     path = tmp_path / name
     path.write_text(html, encoding="utf-8")
@@ -164,6 +174,19 @@ class TestLinkedInBrowser:
             snapshot = browser.open_job("77")
 
         assert "Vaga com Python." in snapshot.text
+
+    def test_job_page_that_never_loads_raises_page_load_error(self, tmp_path, silent_server):
+        with LinkedInBrowser(
+            tmp_path / "profile",
+            tmp_path / "debug",
+            headless=True,
+            job_url_for=lambda _: silent_server,
+            navigation_timeout_ms=500,
+        ) as browser:
+            with pytest.raises(PageLoadError) as error:
+                browser.open_job("77")
+
+        assert error.value.url == silent_server
 
     def test_saves_html_and_screenshot_for_diagnosis(self, browser, tmp_path):
         browser.open(local_page(tmp_path, "vaga.html", job_page()))

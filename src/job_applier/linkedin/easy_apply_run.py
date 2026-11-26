@@ -9,7 +9,7 @@ from job_applier.linkedin.easy_apply_filler import EasyApplyFiller, FillOutcome,
 from job_applier.linkedin.easy_apply_form import ApplicationForm, EasyApplyFormError, EasyApplyUnavailableError
 from job_applier.linkedin.job_page_parser import JobPageParser
 from job_applier.linkedin.job_scanner import ScanResult
-from job_applier.linkedin.linkedin_browser import ApplicationBrowser
+from job_applier.linkedin.linkedin_browser import ApplicationBrowser, PageLoadError
 from job_applier.linkedin.pacer import Pacer
 from job_applier.linkedin.rehearsal_evidence import RehearsalEvidence
 from job_applier.linkedin.run_stop import StopRun
@@ -31,13 +31,15 @@ class EasyApplyRun(ABC):
     Perguntas sem resposta vão para a aba Perguntas e a vaga fica pendente. Para na hora ao primeiro sinal
     de captcha, logout ou bloqueio, ou quando várias vagas seguidas falharem (provável mudança de layout).
     Vaga encerrada é ignorada sem contar como falha: vagas antigas na fila encerram com frequência, e isso
-    não diz nada sobre o layout.
+    não diz nada sobre o layout. Vaga cuja página não carrega continua na fila, com o mesmo status, para a
+    próxima execução.
     """
 
     PENDING = "com pergunta sem resposta"
     CLOSED = "encerradas"
     UNWANTED = "fora do local aceito"
     UNAVAILABLE = "indisponíveis"
+    NOT_LOADED = "não carregaram"
     FAILED = "com erro"
     _CLOSED_REASON = "Vaga encerrada: não aceita mais candidaturas."
     _SNAPSHOT_PREFIX = "vaga"
@@ -121,14 +123,26 @@ class EasyApplyRun(ABC):
         self._process(application)
 
     def summary(self) -> str:
-        labels = (self.finished_label, self.PENDING, self.CLOSED, self.UNWANTED, self.UNAVAILABLE, self.FAILED)
+        labels = (
+            self.finished_label,
+            self.PENDING,
+            self.CLOSED,
+            self.UNWANTED,
+            self.UNAVAILABLE,
+            self.NOT_LOADED,
+            self.FAILED,
+        )
         return ", ".join(f"{self._tally[label]} {label}" for label in labels)
 
     def _process(self, application: JobApplication) -> None:
         job_id = self._job_id(application)
         logger.info("Vaga: %s - %s", application.company, application.title)
         self._pacer.between_actions()
-        page = self._browser.open_job(job_id)
+        try:
+            page = self._browser.open_job(job_id)
+        except PageLoadError as error:
+            self._handle_not_loaded(application, error)
+            return
         self._guard.check(page)
         if self._page_parser.is_closed(page.text):
             self._handle_closed(application)
@@ -188,6 +202,12 @@ class EasyApplyRun(ABC):
         self._tracker.record_unavailable(application, reason)
         self._count_failure(self.UNAVAILABLE, snapshot)
 
+    def _handle_not_loaded(self, application: JobApplication, error: PageLoadError) -> None:
+        logger.warning("%s - %s: %s Fica para a próxima execução.", application.company, application.title, error)
+        self._register_failure(
+            self.NOT_LOADED, f"o LinkedIn ou a conexão podem estar fora do ar. Última página: {error.url}"
+        )
+
     def _record_unfinished(self, application: JobApplication, outcome: FillOutcome, evidence: RehearsalEvidence) -> None:
         if outcome.status is FillStatus.UNKNOWN_QUESTIONS:
             self._tracker.record_unknown_questions(application, outcome.questions)
@@ -204,13 +224,13 @@ class EasyApplyRun(ABC):
         self._consecutive_failures = 0
 
     def _count_failure(self, tally: str, evidence: Path) -> None:
+        self._register_failure(tally, f"o layout do LinkedIn pode ter mudado. Última evidência em {evidence}.")
+
+    def _register_failure(self, tally: str, likely_cause: str) -> None:
         self._tally[tally] += 1
         self._consecutive_failures += 1
         if self._consecutive_failures >= self._max_consecutive_failures:
-            raise StopRun(
-                f"{self._consecutive_failures} vagas seguidas falharam; o layout do LinkedIn pode ter mudado. "
-                f"Última evidência em {evidence}."
-            )
+            raise StopRun(f"{self._consecutive_failures} vagas seguidas falharam; {likely_cause}")
 
     def _result(self, status: ScanStatus, reason: str) -> ScanResult:
         return ScanResult(

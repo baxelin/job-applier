@@ -5,7 +5,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from job_applier.linkedin.job_scanner import JobScanner
-from job_applier.linkedin.linkedin_browser import JobBrowser
+from job_applier.linkedin.linkedin_browser import JobBrowser, PageLoadError
 from job_applier.linkedin.pacer import Pacer
 from job_applier.linkedin.page_snapshot import PageSnapshot
 from job_applier.models.job_application import ApplicationStatus, ScanStatus
@@ -368,6 +368,64 @@ class TestJobScanner:
         assert result.status is ScanStatus.STOPPED
         assert "Element is not attached to the DOM" in result.reason
         assert (result.jobs_seen, result.jobs_recorded) == (1, 1)
+
+    def test_job_page_that_does_not_load_is_left_for_the_next_run(self, make_scanner, applications):
+        class SlowBrowser(FakeBrowser):
+            def open_job(self, linkedin_id: str) -> PageSnapshot:
+                if linkedin_id == "2":
+                    raise PageLoadError(JobPosting.url_for(linkedin_id), attempts=2)
+                return super().open_job(linkedin_id)
+
+        browser = SlowBrowser([["1", "2", "3"]], {"1": dev_job(), "3": dev_job("Desenvolvedor Vue Júnior")})
+
+        result = make_scanner(browser).run()
+
+        assert result.status is ScanStatus.COMPLETED
+        assert browser.opened_jobs == ["1", "3"]
+        assert JobPosting.url_for("2") not in {item.url for item in applications.list_all()}
+
+    def test_a_search_with_pages_that_did_not_load_keeps_its_window(self, make_scanner, tmp_path, example_base_data):
+        class SlowBrowser(FakeBrowser):
+            def open_job(self, linkedin_id: str) -> PageSnapshot:
+                raise PageLoadError(JobPosting.url_for(linkedin_id), attempts=2)
+
+        progress = SqliteSearchProgressRepository(database_for(tmp_path))
+
+        make_scanner(SlowBrowser([["1"]], {}), progress=progress).run()
+
+        assert progress.last_completed(example_base_data.settings.searches[0].key()) is None
+
+    def test_search_page_that_does_not_load_ends_only_that_search(self, make_scanner, tmp_path, example_base_data):
+        class SlowBrowser(FakeBrowser):
+            def open_search(self, url: str) -> PageSnapshot:
+                raise PageLoadError(url, attempts=2)
+
+        progress = SqliteSearchProgressRepository(database_for(tmp_path))
+        browser = SlowBrowser([["1"]], {"1": dev_job()})
+
+        result = make_scanner(browser, progress=progress).run()
+
+        assert result.status is ScanStatus.COMPLETED
+        assert browser.opened_jobs == []
+        assert progress.last_completed(example_base_data.settings.searches[0].key()) is None
+
+    def test_stops_after_consecutive_pages_that_did_not_load(self, make_scanner, example_base_data):
+        class SlowBrowser(FakeBrowser):
+            def open_job(self, linkedin_id: str) -> PageSnapshot:
+                if linkedin_id == "1":
+                    return super().open_job(linkedin_id)
+                self.opened_jobs.append(linkedin_id)
+                raise PageLoadError(JobPosting.url_for(linkedin_id), attempts=2)
+
+        browser = SlowBrowser([["1", "2", "3", "4"]], {"1": dev_job()})
+        scan = example_base_data.settings.scan.model_copy(update={"max_consecutive_extraction_errors": 2})
+
+        result = make_scanner(browser, scan=scan).run()
+
+        assert result.status is ScanStatus.STOPPED
+        assert "2 páginas seguidas não carregaram" in result.reason
+        assert browser.opened_jobs == ["1", "2", "3"]
+        assert result.jobs_seen == 1
 
     def test_stops_after_consecutive_unrecognized_pages(self, make_scanner, example_base_data):
         broken = "<html><body><h1>Layout novo</h1></body></html>"

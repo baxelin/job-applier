@@ -8,7 +8,7 @@ from job_applier.answering.form_answerer import FormAnswerer
 from job_applier.linkedin.easy_apply_filler import EasyApplyFiller
 from job_applier.linkedin.easy_apply_form import ApplicationForm, EasyApplyUnavailableError
 from job_applier.linkedin.easy_apply_rehearsal import EasyApplyRehearsal
-from job_applier.linkedin.linkedin_browser import ApplicationBrowser
+from job_applier.linkedin.linkedin_browser import ApplicationBrowser, PageLoadError
 from job_applier.linkedin.pacer import Pacer
 from job_applier.linkedin.page_snapshot import PageSnapshot
 from job_applier.models.job_application import ApplicationStatus, ScanStatus
@@ -35,10 +35,12 @@ class FakeApplicationBrowser(ApplicationBrowser):
         forms: dict[str, ApplicationForm | Exception],
         job_url: str | None = None,
         closed: frozenset[str] = frozenset(),
+        not_loading: frozenset[str] = frozenset(),
     ) -> None:
         self._forms = forms
         self._job_url = job_url
         self._closed = closed
+        self._not_loading = not_loading
         self._current = ""
         self.opened_jobs: list[str] = []
         self.snapshots: list[str] = []
@@ -46,6 +48,8 @@ class FakeApplicationBrowser(ApplicationBrowser):
     def open_job(self, linkedin_id: str) -> PageSnapshot:
         self._current = linkedin_id
         self.opened_jobs.append(linkedin_id)
+        if linkedin_id in self._not_loading:
+            raise PageLoadError(JobPosting.url_for(linkedin_id), attempts=2)
         notice = "Não aceita mais candidaturas " if linkedin_id in self._closed else ""
         return PageSnapshot(url=self._job_url or JobPosting.url_for(linkedin_id), html="", text=notice + "Vaga " * 1000)
 
@@ -175,6 +179,30 @@ class TestEasyApplyRehearsal:
         assert status_of(applications, "1") is ApplicationStatus.SKIPPED
         assert status_of(applications, "3") is ApplicationStatus.REHEARSED
         assert browser.snapshots == []
+
+    def test_job_that_does_not_load_stays_in_the_queue(self, make_rehearsal, save_job, applications):
+        save_job("1", fit=90)
+        save_job("2", fit=80)
+        browser = FakeApplicationBrowser({"2": FakeApplicationForm([REVIEW])}, not_loading=frozenset({"1"}))
+
+        result = make_rehearsal(browser).run()
+
+        assert result.status is ScanStatus.COMPLETED
+        assert "1 não carregaram" in result.reason
+        assert status_of(applications, "1") is ApplicationStatus.CV_GENERATED
+        assert status_of(applications, "2") is ApplicationStatus.REHEARSED
+        assert browser.snapshots == []
+
+    def test_stops_when_consecutive_jobs_do_not_load(self, make_rehearsal, save_job):
+        for job_id, fit in (("1", 90), ("2", 80), ("3", 70)):
+            save_job(job_id, fit=fit)
+        browser = FakeApplicationBrowser({}, not_loading=frozenset({"1", "2", "3"}))
+
+        result = make_rehearsal(browser, max_failures=2).run()
+
+        assert result.status is ScanStatus.STOPPED
+        assert "2 vagas seguidas falharam; o LinkedIn ou a conexão podem estar fora do ar" in result.reason
+        assert browser.opened_jobs == ["1", "2"]
 
     def test_stops_after_consecutive_failures(self, make_rehearsal, save_job):
         for job_id, fit in (("1", 90), ("2", 80), ("3", 70)):

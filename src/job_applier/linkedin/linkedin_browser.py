@@ -18,12 +18,23 @@ from job_applier.models.job_posting import JobPosting
 logger = logging.getLogger(__name__)
 
 
+class PageLoadError(Exception):
+    """A página não carregou nem depois de tentar de novo: LinkedIn ou conexão lentos naquele momento.
+
+    Não diz nada sobre a vaga: quem abriu a página deixa a vaga para a próxima execução.
+    """
+
+    def __init__(self, url: str, attempts: int) -> None:
+        super().__init__(f"A página não carregou em {attempts} tentativas: {url}")
+        self.url = url
+
+
 class JobPageBrowser(ABC):
     """O que todo trabalho no navegador precisa: abrir vagas e guardar páginas para diagnóstico."""
 
     @abstractmethod
     def open_job(self, linkedin_id: str) -> PageSnapshot:
-        """Abre a página de uma vaga."""
+        """Abre a página de uma vaga; lança PageLoadError se ela não carregar."""
 
     @abstractmethod
     def save_snapshot(self, name: str) -> Path:
@@ -35,7 +46,8 @@ class JobBrowser(JobPageBrowser):
 
     @abstractmethod
     def open_search(self, url: str) -> PageSnapshot:
-        """Abre uma página de busca e rola a lista para carregar todas as vagas."""
+        """Abre uma página de busca e rola a lista para carregar todas as vagas; lança PageLoadError se ela
+        não carregar."""
 
 
 class ApplicationBrowser(JobPageBrowser):
@@ -56,6 +68,7 @@ class LinkedInBrowser(JobBrowser, ApplicationBrowser):
     _FEED_URL = "https://www.linkedin.com/feed/"
     _LOGGED_IN_URL_PARTS = ("/feed", "/jobs", "/in/", "/mynetwork")
     _CONTENT_TIMEOUT_MS = 15_000
+    _NAVIGATION_ATTEMPTS = 2
     _JOB_DESCRIPTION = (
         "xpath=//*[@data-testid='expandable-text-box']"
         "[preceding::h2[1][normalize-space()='Sobre a vaga' or normalize-space()='About the job']]"
@@ -94,12 +107,14 @@ class LinkedInBrowser(JobBrowser, ApplicationBrowser):
         headless: bool = False,
         scroll_steps: int = 10,
         job_url_for: Callable[[str], str] = JobPosting.url_for,
+        navigation_timeout_ms: int = 30_000,
     ) -> None:
         self._profile_dir = profile_dir
         self._snapshots_dir = snapshots_dir
         self._headless = headless
         self._scroll_steps = scroll_steps
         self._job_url_for = job_url_for
+        self._navigation_timeout_ms = navigation_timeout_ms
         self._playwright: Playwright | None = None
         self._context: BrowserContext | None = None
         self._page: Page | None = None
@@ -114,6 +129,7 @@ class LinkedInBrowser(JobBrowser, ApplicationBrowser):
             timezone_id="America/Sao_Paulo",
             viewport={"width": 1366, "height": 860},
         )
+        self._context.set_default_navigation_timeout(self._navigation_timeout_ms)
         self._page = self._context.pages[0] if self._context.pages else self._context.new_page()
         return self
 
@@ -126,7 +142,7 @@ class LinkedInBrowser(JobBrowser, ApplicationBrowser):
             self._playwright.stop()
 
     def open(self, url: str, wait_for: str = "body") -> PageSnapshot:
-        self._current_page().goto(url, wait_until="domcontentloaded")
+        self._go_to(url)
         self._wait_for(wait_for)
         return self._snapshot()
 
@@ -139,12 +155,11 @@ class LinkedInBrowser(JobBrowser, ApplicationBrowser):
         return self._snapshot()
 
     def open_job(self, linkedin_id: str) -> PageSnapshot:
-        page = self._current_page()
-        page.goto(self._job_url_for(linkedin_id), wait_until="domcontentloaded")
+        self._go_to(self._job_url_for(linkedin_id))
         if self._scroll_until_description_appears():
             self._wait_for_description_to_finish()
         else:
-            logger.info("A descrição da vaga não apareceu a tempo: %s", page.url)
+            logger.info("A descrição da vaga não apareceu a tempo: %s", self._current_page().url)
         return self._snapshot()
 
     def open_application_form(self) -> ApplicationForm:
@@ -155,6 +170,19 @@ class LinkedInBrowser(JobBrowser, ApplicationBrowser):
         form = EasyApplyForm(page)
         form.wait_until_ready()
         return form
+
+    def _go_to(self, url: str) -> None:
+        """De vez em quando o LinkedIn demora mais que o limite para responder; na maioria das vezes, a
+        segunda tentativa carrega. Se nem ela carregar, PageLoadError deixa quem chamou seguir em frente."""
+        for attempt in range(1, self._NAVIGATION_ATTEMPTS + 1):
+            try:
+                self._current_page().goto(url, wait_until="domcontentloaded")
+                return
+            except PlaywrightTimeoutError:
+                logger.warning(
+                    "A página não carregou a tempo (tentativa %d de %d): %s", attempt, self._NAVIGATION_ATTEMPTS, url
+                )
+        raise PageLoadError(url, self._NAVIGATION_ATTEMPTS)
 
     def _scroll_until_description_appears(self) -> bool:
         """Na mesma versão do site, a descrição ora já vem pronta, ora nasce como esqueleto vazio que só
