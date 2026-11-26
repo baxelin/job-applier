@@ -15,7 +15,7 @@ from job_applier.models.job_application import (
     UnknownQuestion,
 )
 from job_applier.models.job_posting import ApplyType
-from job_applier.models.recruiting_platform import RecruitingPlatform
+from job_applier.models.recruiting_platform import RecruitingPlatform, RecruitingPlatformCatalog
 
 
 class SpreadsheetLockedError(Exception):
@@ -31,7 +31,7 @@ class ExcelReportWriter:
 
     _APPLICATION_COLUMNS = {
         "Data": 17, "Empresa": 24, "Vaga": 42, "Local": 24, "Status": 30, "Aderência": 11, "Candidatura": 24,
-        "Link para aplicar": 17, "Plataforma": 12, "Candidatos": 12, "Publicada em": 13, "Foco": 14, "Idioma": 8,
+        "Link para aplicar": 17, "Plataforma": 20, "Candidatos": 12, "Publicada em": 13, "Foco": 14, "Idioma": 8,
         "Vaga de suporte": 15, "Tem": 50, "Falta": 40, "Observação": 40, "CV": 50, "Link da vaga": 14,
         "Atualizado em": 17,
     }
@@ -106,7 +106,7 @@ class ExcelReportWriter:
 
     def _append_application(self, sheet: Worksheet, application: JobApplication) -> None:
         resume_file = self._project_root / application.resume_path if application.resume_path else None
-        platform = RecruitingPlatform.of(application.external_apply_url)
+        platform = self._platform_of(application)
         cells = self._append(
             sheet,
             self._APPLICATION_COLUMNS,
@@ -119,7 +119,7 @@ class ExcelReportWriter:
                 "Aderência": application.fit_percentage / 100,
                 "Candidatura": self._APPLY_TYPE_LABELS.get(application.apply_type),
                 "Link para aplicar": "Abrir" if application.external_apply_url else None,
-                "Plataforma": platform.value if platform else None,
+                "Plataforma": platform.name if platform else None,
                 "Candidatos": application.applicants,
                 "Publicada em": application.posted_on,
                 "Foco": application.focus,
@@ -142,7 +142,7 @@ class ExcelReportWriter:
             self._link(cells["Link da vaga"], application.url)
         if application.external_apply_url:
             self._link(cells["Link para aplicar"], application.external_apply_url)
-        if platform:
+        if platform and platform.preferred:
             self._highlight_platform(cells["Plataforma"])
 
     def _append_question(self, sheet: Worksheet, question: UnknownQuestion) -> None:
@@ -184,6 +184,12 @@ class ExcelReportWriter:
     def _link(self, cell: Cell, target: str) -> None:
         cell.hyperlink = target
         cell.font = self._LINK_FONT
+
+    @staticmethod
+    def _platform_of(application: JobApplication) -> RecruitingPlatform | None:
+        if application.apply_type == ApplyType.EASY_APPLY:
+            return RecruitingPlatformCatalog.LINKEDIN
+        return RecruitingPlatformCatalog.of(application.external_apply_url)
 
     def _highlight_platform(self, cell: Cell) -> None:
         cell.fill = self._PREFERRED_PLATFORM_FILL

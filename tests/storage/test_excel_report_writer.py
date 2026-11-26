@@ -106,15 +106,23 @@ class TestExcelReportWriter:
         assert row["Plataforma"].value == platform
         assert row["Plataforma"].fill.fgColor.rgb.endswith("C6EFCE")
 
-    def test_leaves_platform_empty_for_other_sites(self, writer, tmp_path):
-        other = application(apply_type="site_externo", external_apply_url="https://job-boards.greenhouse.io/x/1")
-
-        writer.write([other], [])
+    @pytest.mark.parametrize(
+        ("changes", "platform"),
+        [
+            ({"apply_type": "site_externo", "external_apply_url": "https://job-boards.greenhouse.io/x/1"}, "Greenhouse"),
+            ({"apply_type": "site_externo", "external_apply_url": "https://careers.cargill.com/job/1"}, "careers.cargill.com"),
+            ({"apply_type": "candidatura_simplificada"}, "LinkedIn"),
+            ({"apply_type": "site_externo"}, None),
+            ({}, None),
+        ],
+    )
+    def test_shows_every_platform_without_highlighting_the_others(self, writer, tmp_path, changes, platform):
+        writer.write([application(**changes)], [])
 
         sheet = load_workbook(tmp_path / "data" / "candidaturas.xlsx")["Vagas"]
         headers = [cell.value for cell in sheet[1]]
         row = {header: cell for header, cell in zip(headers, sheet[2], strict=True)}
-        assert row["Plataforma"].value is None and row["Plataforma"].fill.fill_type is None
+        assert row["Plataforma"].value == platform and row["Plataforma"].fill.fill_type is None
 
     def test_shows_linkedin_details_and_skipped_jobs_without_resume(self, writer, tmp_path):
         skipped = application(
