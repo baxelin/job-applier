@@ -14,6 +14,7 @@ from job_applier.linkedin.session_guard import SessionBlockedError, SessionGuard
 from job_applier.matching.location_policy import LocationPolicy
 from job_applier.matching.word_filter import WordFilter
 from job_applier.models.automation_settings import AutomationSettings, SearchQuery
+from job_applier.models.base import Locale
 from job_applier.models.job_application import JobApplication, ScanStatus
 from job_applier.models.job_posting import ApplyType, JobPosting
 from job_applier.resume.pdf_exporter import PdfExportError
@@ -57,6 +58,8 @@ class JobScanner:
     (site ou conexão fora do ar).
     Um erro inesperado também encerra a varredura, mas mantendo a contagem do que já foi feito.
     """
+
+    _LANGUAGE_NAMES = {Locale.PT: "português", Locale.EN: "inglês"}
 
     def __init__(
         self,
@@ -245,6 +248,8 @@ class JobScanner:
             return f"Título contém '{word}'"
         if area := evaluation.analysis.unwanted_area:
             return f"Vaga de {area}"
+        if evaluation.analysis.locale not in self._settings.filters.job_languages:
+            return f"Vaga em {self._LANGUAGE_NAMES[evaluation.analysis.locale]}, idioma não aceito"
         if location := self._location_policy.skip_reason(posting.workplace, description.title, description.location):
             return location
         if posting.apply_type is ApplyType.CLOSED:

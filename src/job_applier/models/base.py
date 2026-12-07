@@ -19,13 +19,17 @@ class Locale(StrEnum):
 
 
 class LocalizedText(StrictModel):
-    """Texto em português (vagas no Brasil e em Portugal) e em inglês (vagas no exterior)."""
+    """Texto em português (vagas no Brasil e em Portugal) e em inglês (vagas no exterior).
+
+    O inglês só é obrigatório para quem aceita vagas em inglês (filters.job_languages, validado em BaseData);
+    sem ele, o português vale nos dois idiomas.
+    """
 
     pt: NonEmptyText
-    en: NonEmptyText
+    en: NonEmptyText | None = None
 
     def in_locale(self, locale: Locale) -> str:
-        return self.pt if locale is Locale.PT else self.en
+        return self.en if locale is Locale.EN and self.en else self.pt
 
 
 class TaggedModel(StrictModel):

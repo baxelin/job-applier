@@ -1,6 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
+from job_applier.models.base import Locale
 from job_applier.models.resume import Period, Resume
 
 
@@ -57,8 +58,15 @@ class TestResume:
         with pytest.raises(ValidationError):
             Resume.model_validate(resume_data)
 
-    def test_requires_english_version_of_texts(self, resume_data):
+    def test_english_is_optional_and_falls_back_to_portuguese(self, resume_data):
         resume_data["experiences"][0]["bullets"][0]["text"] = {"pt": "Só em português."}
+
+        bullet = Resume.model_validate(resume_data).experiences[0].bullets[0]
+
+        assert bullet.text.in_locale(Locale.EN) == "Só em português."
+
+    def test_requires_portuguese_version_of_texts(self, resume_data):
+        resume_data["experiences"][0]["bullets"][0]["text"] = {"en": "Only in English."}
 
         with pytest.raises(ValidationError):
             Resume.model_validate(resume_data)

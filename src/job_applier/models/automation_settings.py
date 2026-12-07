@@ -3,7 +3,7 @@ from typing import Self
 
 from pydantic import Field, HttpUrl, model_validator
 
-from job_applier.models.base import NonEmptyText, StrictModel
+from job_applier.models.base import Locale, NonEmptyText, StrictModel
 
 
 class NumberRange(StrictModel):
@@ -54,6 +54,7 @@ class JobFilters(StrictModel):
     minimum_terms_for_fit: int = Field(default=0, ge=0)
     on_site_cities: list[NonEmptyText] = []
     sort_by: SearchOrder = SearchOrder.RECENT
+    job_languages: list[Locale] = Field(default=[Locale.PT, Locale.EN], min_length=1)
 
 
 class SearchQuery(StrictModel):

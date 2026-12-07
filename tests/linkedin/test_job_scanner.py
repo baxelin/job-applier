@@ -8,6 +8,7 @@ from job_applier.linkedin.job_scanner import JobScanner
 from job_applier.linkedin.linkedin_browser import JobBrowser, PageLoadError
 from job_applier.linkedin.pacer import Pacer
 from job_applier.linkedin.page_snapshot import PageSnapshot
+from job_applier.models.base import Locale
 from job_applier.models.job_application import ApplicationStatus, ScanStatus
 from job_applier.models.job_posting import JobPosting
 from job_applier.resume.resume_archive import ResumeArchive
@@ -164,6 +165,20 @@ class TestJobScanner:
         notes = {item.url: (item.status, item.notes, item.resume_path) for item in applications.list_all()}
         assert notes[JobPosting.url_for("1")] == (ApplicationStatus.SKIPPED, "Título contém 'sênior'", None)
         assert notes[JobPosting.url_for("2")] == (ApplicationStatus.SKIPPED, "Vaga de suporte", None)
+
+    def test_skips_jobs_in_a_language_the_person_does_not_accept(self, make_scanner, applications, example_base_data):
+        filters = example_base_data.settings.filters.model_copy(update={"job_languages": [Locale.PT]})
+        english = job_page(
+            title="Python Developer",
+            description="<p>We are looking for a developer with experience in Python and Docker for our team.</p>",
+        )
+        browser = FakeBrowser([["1", "2"]], {"1": dev_job(), "2": english})
+
+        make_scanner(browser, filters=filters).run()
+
+        notes = {item.url: (item.status, item.notes, item.resume_path) for item in applications.list_all()}
+        assert notes[JobPosting.url_for("1")][0] is ApplicationStatus.CV_GENERATED
+        assert notes[JobPosting.url_for("2")] == (ApplicationStatus.SKIPPED, "Vaga em inglês, idioma não aceito", None)
 
     def test_skips_a_repost_with_the_same_company_and_title(self, make_scanner, applications):
         browser = FakeBrowser([["1", "2"]], {"1": dev_job(), "2": dev_job("desenvolvedor  python júnior")})
