@@ -1,3 +1,6 @@
+import json
+import shutil
+
 import pytest
 
 from job_applier.cli import CommandLine
@@ -5,6 +8,7 @@ from job_applier.linkedin.easy_apply_rehearsal import EasyApplyRehearsal
 from job_applier.linkedin.easy_apply_submission import EasyApplySubmission
 from job_applier.linkedin.job_scanner import JobScanner
 from job_applier.linkedin.search_and_apply import SearchAndApply
+from tests.conftest import PROJECT_ROOT
 
 
 class TestCommandLine:
@@ -35,6 +39,41 @@ class TestCommandLine:
         output = capsys.readouterr().out
         assert "Resumo de 18/11/2026" in output
         assert "Nada esperando por você." in output
+
+    def test_folder_option_keeps_the_data_of_another_person_in_that_folder(self, tmp_path, capsys):
+        person = tmp_path / "perfis" / "pessoa"
+        person.mkdir(parents=True)
+
+        exit_code = CommandLine(project_root=tmp_path).run(["--pasta", str(person), "planilha"])
+
+        assert exit_code == 0
+        assert (person / "data" / "candidaturas.xlsx").exists()
+        assert (person / "data" / "job_applier.db").exists()
+        assert not (tmp_path / "data").exists()
+
+    def test_folder_option_reads_the_base_data_of_that_folder(self, tmp_path, capsys):
+        person = tmp_path / "pessoa"
+        for source, target in (
+            ("personal/cv_base.example.json", "personal/cv_base.json"),
+            ("personal/respostas.example.json", "personal/respostas.json"),
+            ("config/termos.json", "config/termos.json"),
+            ("config/config.json", "config/config.json"),
+        ):
+            (person / target).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(PROJECT_ROOT / source, person / target)
+
+        exit_code = CommandLine(project_root=tmp_path).run(["--pasta", str(person), "regressao", "gravar"])
+
+        assert exit_code == 0
+        snapshot = json.loads((person / "data" / "regressao" / "base.json").read_text(encoding="utf-8"))
+        assert snapshot["dados_base"]["cv"]["contact"]["full_name"] == "Maria Exemplo"
+
+    def test_folder_option_rejects_a_folder_that_does_not_exist(self, tmp_path, capsys):
+        exit_code = CommandLine(project_root=tmp_path).run(["--pasta", str(tmp_path / "nada"), "planilha"])
+
+        assert exit_code == 1
+        assert "não existe" in capsys.readouterr().err
+        assert not (tmp_path / "nada").exists()
 
     def test_regressao_command_requires_record_or_compare(self):
         with pytest.raises(SystemExit):

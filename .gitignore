@@ -12,6 +12,9 @@ service-account*.json
 personal/*
 !personal/*.example.json
 
+# Pastas de outras pessoas (--pasta perfis/<nome>): dados pessoais, login e candidaturas
+perfis/
+
 # Perfil do navegador (sessão logada do LinkedIn)
 profile/*
 !profile/.gitkeep

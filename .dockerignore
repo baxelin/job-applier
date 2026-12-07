@@ -11,6 +11,7 @@ credentials
 personal/*
 !personal/*.example.json
 profile
+perfis
 data
 .env
 *.env

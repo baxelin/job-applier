@@ -1,4 +1,5 @@
 import argparse
+import sys
 from collections.abc import Callable, Sequence
 from datetime import date
 from pathlib import Path
@@ -40,7 +41,11 @@ from job_applier.termination import TerminationSignal
 
 
 class CommandLine:
-    """Interpreta os argumentos e executa o comando escolhido (padrão: validar o ambiente e os dados)."""
+    """Interpreta os argumentos e executa o comando escolhido (padrão: validar o ambiente e os dados).
+
+    Tudo o que é de uma pessoa (personal/, config/, data/ e profile/) fica numa mesma pasta, a raiz do projeto
+    por padrão. Com --pasta, outra pessoa usa o mesmo programa com os próprios dados, regras e login.
+    """
 
     def __init__(self, project_root: Path | None = None) -> None:
         self._project_root = project_root or Path.cwd()
@@ -50,6 +55,14 @@ class CommandLine:
 
     def run(self, arguments: Sequence[str]) -> int:
         parsed = self._parser().parse_args(arguments)
+        if parsed.folder is None:
+            return self._execute(parsed)
+        if not parsed.folder.is_dir():
+            print(f"A pasta {parsed.folder} não existe.", file=sys.stderr)
+            return 1
+        return CommandLine(parsed.folder)._execute(parsed)
+
+    def _execute(self, parsed: argparse.Namespace) -> int:
         self._log.configure()
         try:
             with TerminationSignal():
@@ -78,11 +91,17 @@ class CommandLine:
             case "regressao":
                 return self._regression_command().run(parsed.action, parsed.name)
             case _:
-                return Application().run()
+                return Application(base_data_loader=self._base_data_loader()).run()
 
     @staticmethod
     def _parser() -> argparse.ArgumentParser:
         parser = argparse.ArgumentParser(prog="job_applier", description="Candidatura automatizada a vagas.")
+        parser.add_argument(
+            "--pasta",
+            dest="folder",
+            type=Path,
+            help="Pasta da pessoa, com personal/, config/, data/ e profile/ (padrão: a pasta atual).",
+        )
         commands = parser.add_subparsers(dest="command")
         commands.add_parser("validar", help="Verifica o navegador e valida os dados base (padrão).")
         resume = commands.add_parser("cv", help="Gera CVs adaptados, registra no banco e atualiza a planilha.")
