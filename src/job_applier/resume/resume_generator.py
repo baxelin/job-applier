@@ -69,6 +69,9 @@ class ResumeGenerator:
         return self.generate_for(self.evaluate(job))
 
     def generate_for(self, evaluation: JobEvaluation) -> GeneratedResume:
-        html = self._renderer.render(self._tailor.tailor(evaluation.analysis))
-        path = self._archive.save(self._exporter.export(html), evaluation.job, self._today())
+        path = self._archive.save(self._exporter.export(self.render(evaluation)), evaluation.job, self._today())
         return GeneratedResume(evaluation=evaluation, path=path)
+
+    def render(self, evaluation: JobEvaluation) -> str:
+        """HTML do CV adaptado, antes de virar PDF."""
+        return self._renderer.render(self._tailor.tailor(evaluation.analysis))

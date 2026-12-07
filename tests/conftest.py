@@ -4,6 +4,7 @@ import pytest
 
 from job_applier.config.base_data_loader import BaseDataLoader, BaseDataPaths
 from job_applier.models.base_data import BaseData
+from tests.factories import LegacyDatabaseFile
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -19,6 +20,12 @@ def example_base_data() -> BaseData:
             settings=PROJECT_ROOT / "config" / "config.json",
         )
     ).load()
+
+
+@pytest.fixture
+def legacy_database(tmp_path) -> LegacyDatabaseFile:
+    """Banco antigo, sem migrações, na pasta data/ de um projeto temporário."""
+    return LegacyDatabaseFile(tmp_path / "data" / "job_applier.db")
 
 
 @pytest.fixture

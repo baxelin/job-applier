@@ -9,6 +9,7 @@ from job_applier.commands.daily_report_command import DailyReportCommand
 from job_applier.commands.generate_resumes_command import GenerateResumesCommand
 from job_applier.commands.login_command import LoginCommand
 from job_applier.commands.refresh_report_command import RefreshReportCommand
+from job_applier.commands.regression_command import RegressionCommand
 from job_applier.commands.scan_command import BrowserRun, ScanCommand
 from job_applier.config.base_data_loader import BaseDataLoader, BaseDataPaths
 from job_applier.execution_log import ExecutionLog
@@ -74,6 +75,8 @@ class CommandLine:
                 return self._then_report(self._submission_command(parsed.max_jobs, parsed.retry_pending).run())
             case "buscar-e-aplicar":
                 return self._then_report(self._search_and_apply_command(parsed.max_jobs).run())
+            case "regressao":
+                return self._regression_command().run(parsed.action, parsed.name)
             case _:
                 return Application().run()
 
@@ -119,6 +122,11 @@ class CommandLine:
             help="Percorre as buscas e se candidata a cada vaga simplificada logo depois de gerar o CV.",
         )
         search_and_apply.add_argument("--max-vagas", dest="max_jobs", type=int, help="Para depois de abrir N vagas.")
+        regression = commands.add_parser(
+            "regressao", help="Grava ou compara a foto dos CVs e respostas gerados com as vagas salvas em data/."
+        )
+        regression.add_argument("action", choices=[RegressionCommand.RECORD, RegressionCommand.COMPARE])
+        regression.add_argument("name", nargs="?", default="base", help="Nome da foto (padrão: base).")
         return parser
 
     def _then_report(self, exit_code: int) -> int:
@@ -136,6 +144,9 @@ class CommandLine:
 
     def _generate_resumes_command(self) -> GenerateResumesCommand:
         return GenerateResumesCommand(self._base_data_loader(), self._resume_generator, self._tracker())
+
+    def _regression_command(self) -> RegressionCommand:
+        return RegressionCommand(self._base_data_loader(), self._resume_generator, self._data_dir)
 
     def _login_command(self) -> LoginCommand:
         timeout = self._base_data_loader().load().settings.scan.login_timeout_minutes
