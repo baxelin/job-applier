@@ -105,7 +105,7 @@ class ApplicationTracker:
                 description=job.text,
                 locale=evaluation.analysis.locale,
                 focus=" + ".join(sorted(evaluation.analysis.focus)),
-                is_support_role=evaluation.analysis.is_support_role,
+                is_unwanted_role=evaluation.analysis.is_unwanted_role,
                 fit_percentage=evaluation.fit.percentage,
                 matched_terms=evaluation.fit.matched_terms,
                 missing_terms=evaluation.fit.missing_terms,

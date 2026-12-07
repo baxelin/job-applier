@@ -99,7 +99,7 @@
     "weights": {
       "area_match": 3,
       "keyword_match": 4,
-      "support_penalty": 5,
+      "unwanted_area_penalty": 5,
       "keyword_occurrence_cap": 3
     },
     "bullets_per_experience": { "minimum": 1, "maximum": 3 },

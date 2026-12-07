@@ -3,6 +3,7 @@ import pytest
 from job_applier.models.automation_settings import ResumeSettings
 from job_applier.models.glossary import Glossary
 from job_applier.models.resume import Resume
+from tests.factories import tech_career
 
 
 def localized(text: str) -> dict[str, str]:
@@ -61,6 +62,7 @@ def tailoring_resume(resume_data) -> Resume:
 def tailoring_glossary() -> Glossary:
     return Glossary.model_validate(
         {
+            **tech_career(),
             "terms": [
                 {"id": "windows", "name": "Windows", "category": "operating_system"},
                 {"id": "docker", "name": "Docker", "category": "devops"},

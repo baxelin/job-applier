@@ -34,7 +34,7 @@ class TestExcelReportWriter:
         assert row["Status"].value == "CV gerado"
         assert row["Aderência"].value == 0.75 and row["Aderência"].number_format == "0%"
         assert row["Tem"].value == "Python, Docker"
-        assert row["Vaga de suporte"].value == "Não"
+        assert row["Área recusada"].value == "Não"
 
     def test_links_resume_relative_to_the_spreadsheet_and_job_url(self, writer, tmp_path):
         writer.write([application()], [])

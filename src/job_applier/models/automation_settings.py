@@ -98,7 +98,7 @@ class ScoringWeights(StrictModel):
 
     area_match: float = Field(ge=0)
     keyword_match: float = Field(ge=0)
-    support_penalty: float = Field(ge=0)
+    unwanted_area_penalty: float = Field(ge=0)
     keyword_occurrence_cap: int = Field(ge=1)
 
 

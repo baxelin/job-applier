@@ -1,24 +1,35 @@
-from enum import StrEnum
-from typing import Self
+from typing import Annotated, Self
 
-from pydantic import Field, model_validator
+from pydantic import Field, StringConstraints, model_validator
 
 from job_applier.models.base import Locale, NonEmptyText, Slug, StrictModel
 from job_applier.models.uniqueness import UniquenessChecker
 
+CategoryId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9]+([-_][a-z0-9]+)*$")]
 
-class TermCategory(StrEnum):
-    LANGUAGE = "language"
-    FRONTEND = "frontend"
-    BACKEND = "backend"
-    DATA = "data"
-    CLOUD = "cloud"
-    DEVOPS = "devops"
-    TESTING = "testing"
-    TOOL = "tool"
-    OPERATING_SYSTEM = "operating_system"
-    PRACTICE = "practice"
-    SUPPORT = "support"
+
+class TermCategory(StrictModel):
+    """Grupo de termos do glossário (linguagem, cloud, recrutamento...).
+
+    in_summary diz se as skills desta categoria podem entrar no {stack} do resumo: ferramentas e práticas
+    costumam ficar de fora, porque o resumo cita o que a pessoa domina, não o que ela usa.
+    """
+
+    id: CategoryId
+    in_summary: bool = True
+
+
+class CareerArea(StrictModel):
+    """Área de atuação, reconhecida na vaga pelas categorias dos termos citados e por palavras do título.
+
+    O id é também a tag usada no CV base (resumos, bullets, skills). Uma área recusada (unwanted) não é foco:
+    a vaga em que ela pesa mais que as outras é ignorada, e itens do CV só dela perdem pontos.
+    """
+
+    id: Slug
+    categories: list[CategoryId] = Field(min_length=1)
+    title_words: list[NonEmptyText] = []
+    unwanted: bool = False
 
 
 class Term(StrictModel):
@@ -31,7 +42,7 @@ class Term(StrictModel):
     id: Slug
     name: NonEmptyText
     name_en: NonEmptyText | None = None
-    category: TermCategory
+    category: CategoryId
     synonyms: list[NonEmptyText] = []
     related_to: list[Slug] = []
 
@@ -44,9 +55,30 @@ class Term(StrictModel):
 
 
 class Glossary(StrictModel):
-    """Glossário de termos (termos.json) usado para reconhecer tecnologias nas vagas."""
+    """Vocabulário da carreira (termos.json): categorias, áreas de atuação e os termos reconhecidos nas vagas.
 
+    A ordem das áreas importa: sem nenhum sinal na vaga, o foco é a primeira área desejada.
+    """
+
+    categories: list[TermCategory] = Field(min_length=1)
+    areas: list[CareerArea] = Field(min_length=1)
     terms: list[Term] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _categories_and_areas_are_consistent(self) -> Self:
+        UniquenessChecker.ensure_unique((category.id for category in self.categories), "Ids de categorias")
+        UniquenessChecker.ensure_unique((area.id for area in self.areas), "Ids de áreas")
+        known = {category.id for category in self.categories}
+        for area in self.areas:
+            unknown = sorted(set(area.categories) - known)
+            if unknown:
+                raise ValueError(f"Área {area.id} com categorias inexistentes: {', '.join(unknown)}")
+        for term in self.terms:
+            if term.category not in known:
+                raise ValueError(f"Termo {term.id} com categoria inexistente: {term.category}")
+        if not self.wanted_areas():
+            raise ValueError("É preciso ao menos uma área desejada (unwanted: false)")
+        return self
 
     @model_validator(mode="after")
     def _ids_and_names_are_unique(self) -> Self:
@@ -67,6 +99,15 @@ class Glossary(StrictModel):
             if term.id in term.related_to:
                 raise ValueError(f"Termo {term.id} relacionado a si mesmo")
         return self
+
+    def wanted_areas(self) -> list[CareerArea]:
+        return [area for area in self.areas if not area.unwanted]
+
+    def unwanted_areas(self) -> list[CareerArea]:
+        return [area for area in self.areas if area.unwanted]
+
+    def summary_categories(self) -> frozenset[str]:
+        return frozenset(category.id for category in self.categories if category.in_summary)
 
     def term_ids(self) -> set[str]:
         return {term.id for term in self.terms}

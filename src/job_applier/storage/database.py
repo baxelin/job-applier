@@ -105,6 +105,10 @@ class Database:
             completed_at TEXT NOT NULL
         );
         """,
+        # 6: "vaga de suporte" virou "vaga de área recusada", configurável por pessoa no glossário
+        """
+        ALTER TABLE job_applications RENAME COLUMN is_support_role TO is_unwanted_role;
+        """,
     )
 
     def __init__(self, path: Path) -> None:

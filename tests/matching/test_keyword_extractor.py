@@ -3,6 +3,7 @@ import pytest
 from job_applier.matching.keyword_extractor import KeywordExtractor
 from job_applier.matching.text_normalizer import TextNormalizer
 from job_applier.models.glossary import Glossary
+from tests.factories import tech_career
 
 
 @pytest.fixture
@@ -10,6 +11,7 @@ def extractor() -> KeywordExtractor:
     return KeywordExtractor(
         Glossary.model_validate(
             {
+                **tech_career(),
                 "terms": [
                     {"id": "python", "name": "Python", "category": "language"},
                     {"id": "javascript", "name": "JavaScript", "category": "language", "synonyms": ["js"]},

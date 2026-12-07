@@ -59,3 +59,33 @@ class TestGlossary:
 
         with pytest.raises(ValidationError):
             Glossary.model_validate(glossary_data)
+
+    def test_rejects_area_with_unknown_category(self, glossary_data):
+        glossary_data["areas"][0]["categories"].append("recrutamento")
+
+        with pytest.raises(ValidationError, match="Área dev com categorias inexistentes: recrutamento"):
+            Glossary.model_validate(glossary_data)
+
+    def test_rejects_duplicated_area_ids(self, glossary_data):
+        glossary_data["areas"].append({"id": "dev", "categories": ["language"]})
+
+        with pytest.raises(ValidationError, match="Ids de áreas"):
+            Glossary.model_validate(glossary_data)
+
+    def test_requires_at_least_one_wanted_area(self, glossary_data):
+        glossary_data["areas"] = [{"id": "suporte", "categories": ["support"], "unwanted": True}]
+
+        with pytest.raises(ValidationError, match="ao menos uma área desejada"):
+            Glossary.model_validate(glossary_data)
+
+    def test_splits_wanted_and_unwanted_areas_keeping_the_order(self, glossary_data):
+        glossary = Glossary.model_validate(glossary_data)
+
+        assert [area.id for area in glossary.wanted_areas()] == ["dev", "devops"]
+        assert [area.id for area in glossary.unwanted_areas()] == ["suporte"]
+
+    def test_summary_categories_leave_out_those_marked_off(self, glossary_data):
+        summary_categories = Glossary.model_validate(glossary_data).summary_categories()
+
+        assert "language" in summary_categories
+        assert not {"tool", "practice", "support"} & summary_categories

@@ -1,10 +1,9 @@
 from collections.abc import Sequence
 
-from job_applier.matching.area import Area
 from job_applier.matching.job_analysis import JobAnalysis
 from job_applier.matching.relevance_scorer import RelevanceScorer
 from job_applier.models.automation_settings import CountRange, ResumeSettings
-from job_applier.models.glossary import Glossary, TermCategory
+from job_applier.models.glossary import Glossary
 from job_applier.models.resume import Bullet, Resume, Skill, Summary
 from job_applier.resume.summary_composer import SummaryComposer
 from job_applier.resume.tailored_resume import TailoredExperience, TailoredProject, TailoredResume
@@ -18,17 +17,17 @@ class ResumeTailor:
     bullets mais relevantes, respeitando o mínimo e o máximo definidos em config.json.
     """
 
-    _NON_STACK_CATEGORIES = frozenset({TermCategory.SUPPORT, TermCategory.TOOL, TermCategory.PRACTICE})
-
     def __init__(self, resume: Resume, glossary: Glossary, settings: ResumeSettings) -> None:
         self._resume = resume
         self._glossary = glossary
         self._settings = settings
         self._categories = {term.id: term.category for term in glossary.terms}
+        self._summary_categories = glossary.summary_categories()
+        self._unwanted_areas = [area.id for area in glossary.unwanted_areas()]
         self._summary_composer = SummaryComposer(settings.summary_skill_count)
 
     def tailor(self, analysis: JobAnalysis) -> TailoredResume:
-        scorer = RelevanceScorer(analysis, self._settings.weights)
+        scorer = RelevanceScorer(analysis, self._settings.weights, self._unwanted_areas)
         summary = self._best_summary(analysis.focus)
         relevant_skills = self._rank_relevant_skills(scorer)
         names = self._glossary.display_names(analysis.locale)
@@ -53,7 +52,7 @@ class ResumeTailor:
             certifications=tuple(self._resume.certifications),
         )
 
-    def _best_summary(self, focus: frozenset[Area]) -> Summary:
+    def _best_summary(self, focus: frozenset[str]) -> Summary:
         def similarity(summary: Summary) -> float:
             tags = set(summary.tags)
             return len(tags & focus) / len(tags | focus)
@@ -72,8 +71,8 @@ class ResumeTailor:
         return [skill for skill in ranked if scorer.score_skill(skill) > 0]
 
     def _stack_skills(self, ranked_skills: Sequence[Skill]) -> list[Skill]:
-        """Skills que fazem sentido citar no resumo: tecnologias, sem ferramentas, práticas ou suporte."""
-        return [skill for skill in ranked_skills if self._categories[skill.term] not in self._NON_STACK_CATEGORIES]
+        """Skills que fazem sentido citar no resumo: só as de categorias com in_summary (sem ferramentas, por ex.)."""
+        return [skill for skill in ranked_skills if self._categories[skill.term] in self._summary_categories]
 
     @staticmethod
     def _select_bullets(bullets: Sequence[Bullet], scorer: RelevanceScorer, limits: CountRange) -> tuple[Bullet, ...]:

@@ -1,6 +1,5 @@
 import pytest
 
-from job_applier.matching.area import Area
 from job_applier.matching.job_analysis import JobAnalysis
 from job_applier.models.base import Locale
 from job_applier.models.resume import Period
@@ -11,7 +10,7 @@ from job_applier.resume.resume_tailor import ResumeTailor
 
 def render(tailoring_resume, tailoring_glossary, resume_settings, locale: Locale) -> str:
     tailored = ResumeTailor(tailoring_resume, tailoring_glossary, resume_settings).tailor(
-        JobAnalysis({"python": 1}, frozenset({Area.DEV}), locale)
+        JobAnalysis({"python": 1}, frozenset({"dev"}), locale)
     )
     return HtmlResumeRenderer().render(tailored)
 

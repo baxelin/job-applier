@@ -1,11 +1,10 @@
-from job_applier.matching.area import Area
 from job_applier.matching.fit_scorer import FitScorer
 from job_applier.matching.job_analysis import JobAnalysis
 from job_applier.models.base import Locale
 
 
 def analysis(term_weights: dict[str, int]) -> JobAnalysis:
-    return JobAnalysis(term_weights, frozenset({Area.DEV}), Locale.PT)
+    return JobAnalysis(term_weights, frozenset({"dev"}), Locale.PT)
 
 
 class TestFitScorer:

@@ -52,7 +52,7 @@ class TestDatabase:
             version = connection.execute("PRAGMA user_version").fetchone()[0]
             tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
 
-        assert version == 5
+        assert version == 6
         assert {"job_applications", "unknown_questions", "scan_runs"} <= tables
 
     def test_migrates_a_version_1_database_keeping_its_data(self, tmp_path):
@@ -64,6 +64,16 @@ class TestDatabase:
 
         assert (migrated.id, migrated.job_key, migrated.resume_path) == (7, "chave", "data/cvs/cv.pdf")
         assert migrated.notes is None and migrated.applicants is None
+
+    def test_migration_keeps_the_support_flag_as_unwanted_role(self, tmp_path):
+        path = tmp_path / "antigo.db"
+        with sqlite3.connect(path) as connection:
+            connection.executescript(VERSION_1_SCHEMA)
+            connection.execute("UPDATE job_applications SET is_support_role = 1 WHERE id = 7")
+
+        [migrated] = SqliteApplicationRepository(Database(path)).list_all()
+
+        assert migrated.is_unwanted_role
 
     def test_migration_allows_jobs_without_resume(self, tmp_path):
         path = tmp_path / "antigo.db"

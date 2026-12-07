@@ -60,3 +60,27 @@ class LegacyDatabaseFile:
 
     def _connect(self) -> sqlite3.Connection:
         return sqlite3.connect(self.path)
+
+
+def tech_career() -> dict:
+    """Categorias e áreas de tecnologia (as do config/termos.json, com menos palavras de título), sempre uma cópia nova."""
+    return {
+        "categories": [
+            {"id": "language"},
+            {"id": "frontend"},
+            {"id": "backend"},
+            {"id": "data"},
+            {"id": "cloud"},
+            {"id": "devops"},
+            {"id": "testing"},
+            {"id": "tool", "in_summary": False},
+            {"id": "operating_system"},
+            {"id": "practice", "in_summary": False},
+            {"id": "support", "in_summary": False},
+        ],
+        "areas": [
+            {"id": "dev", "categories": ["language", "frontend", "backend", "data", "testing"], "title_words": ["desenvolvedor"]},
+            {"id": "devops", "categories": ["devops", "cloud"], "title_words": ["devops"]},
+            {"id": "suporte", "categories": ["support"], "title_words": ["suporte"], "unwanted": True},
+        ],
+    }

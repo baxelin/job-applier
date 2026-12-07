@@ -19,7 +19,7 @@ def application(**changes) -> JobApplication:
         "url": "https://www.linkedin.com/jobs/view/1/",
         "locale": "pt",
         "focus": "dev",
-        "is_support_role": False,
+        "is_unwanted_role": False,
         "fit_percentage": 75,
         "matched_terms": ("Python", "Docker"),
         "missing_terms": ("Java",),

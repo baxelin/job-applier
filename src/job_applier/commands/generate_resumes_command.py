@@ -46,7 +46,8 @@ class GenerateResumesCommand:
     @staticmethod
     def _report(generated: GeneratedResume) -> str:
         focus = " + ".join(sorted(generated.analysis.focus))
-        warning = "  ⚠ Parece vaga de SUPORTE (fora do alvo)" if generated.analysis.is_support_role else None
+        area = generated.analysis.unwanted_area
+        warning = f"  ⚠ Parece vaga de {area.upper()} (fora do alvo)" if area else None
         lines = [
             f"[{generated.job.company}] {generated.job.title}",
             warning,

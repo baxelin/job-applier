@@ -32,7 +32,7 @@ class ExcelReportWriter:
     _APPLICATION_COLUMNS = {
         "Data": 17, "Empresa": 24, "Vaga": 42, "Local": 24, "Status": 30, "Aderência": 11, "Candidatura": 24,
         "Link para aplicar": 17, "Plataforma": 20, "Candidatos": 12, "Publicada em": 13, "Foco": 14, "Idioma": 8,
-        "Vaga de suporte": 15, "Tem": 50, "Falta": 40, "Observação": 40, "CV": 50, "Link da vaga": 14,
+        "Área recusada": 15, "Tem": 50, "Falta": 40, "Observação": 40, "CV": 50, "Link da vaga": 14,
         "Atualizado em": 17,
     }
     _QUESTION_COLUMNS = {"Pergunta": 70, "Ocorrências": 12, "Última vaga": 50, "Primeira vez": 17, "Última vez": 17}
@@ -124,7 +124,7 @@ class ExcelReportWriter:
                 "Publicada em": application.posted_on,
                 "Foco": application.focus,
                 "Idioma": application.locale,
-                "Vaga de suporte": "Sim" if application.is_support_role else "Não",
+                "Área recusada": "Sim" if application.is_unwanted_role else "Não",
                 "Tem": ", ".join(application.matched_terms),
                 "Falta": ", ".join(application.missing_terms),
                 "Observação": application.notes,

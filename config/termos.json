@@ -1,4 +1,38 @@
 {
+  "categories": [
+    { "id": "language" },
+    { "id": "frontend" },
+    { "id": "backend" },
+    { "id": "data" },
+    { "id": "cloud" },
+    { "id": "devops" },
+    { "id": "testing" },
+    { "id": "tool", "in_summary": false },
+    { "id": "operating_system" },
+    { "id": "practice", "in_summary": false },
+    { "id": "support", "in_summary": false }
+  ],
+  "areas": [
+    {
+      "id": "dev",
+      "categories": ["language", "frontend", "backend", "data", "testing"],
+      "title_words": ["desenvolvedor", "desenvolvedora", "desenvolvimento", "developer", "programador",
+                      "programadora", "software", "front", "back", "full", "web", "mobile"]
+    },
+    {
+      "id": "devops",
+      "categories": ["devops", "cloud"],
+      "title_words": ["devops", "sre", "cloud", "infra", "platform", "plataforma", "site reliability"]
+    },
+    {
+      "id": "suporte",
+      "categories": ["support"],
+      "title_words": ["suporte", "support", "help desk", "helpdesk", "service desk", "it operations",
+                      "operacoes de ti", "assistente de ti", "tecnico de ti", "tecnico de informatica",
+                      "field service", "n1", "n2"],
+      "unwanted": true
+    }
+  ],
   "terms": [
     { "id": "python", "name": "Python", "category": "language", "synonyms": ["python3", "py"] },
     { "id": "javascript", "name": "JavaScript", "category": "language", "synonyms": ["js", "ecmascript", "es6"] },

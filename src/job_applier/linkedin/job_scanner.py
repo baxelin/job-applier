@@ -37,7 +37,7 @@ class JobScanner:
     """Percorre as buscas do config.json e registra cada vaga nova com análise e CV, sem se candidatar.
 
     Empresas bloqueadas (e títulos proibidos, quando o card mostra o título) são descartadas já na
-    lista de resultados, sem abrir a vaga. O que só aparece depois de abrir (título proibido, suporte,
+    lista de resultados, sem abrir a vaga. O que só aparece depois de abrir (título proibido, área recusada como suporte,
     vaga encerrada, empresa bloqueada não detectada no card, aderência abaixo do mínimo) é registrado
     como ignorado, sem CV. Também é ignorada a vaga repetida, com mesma empresa e título de outra já
     registrada: anunciantes de vagas fantasma republicam o mesmo título em várias cidades.
@@ -243,8 +243,8 @@ class JobScanner:
             return f"Empresa bloqueada ({company})"
         if word := self._title_filter.first_match_in(description.title):
             return f"Título contém '{word}'"
-        if evaluation.analysis.is_support_role:
-            return "Vaga de suporte"
+        if area := evaluation.analysis.unwanted_area:
+            return f"Vaga de {area}"
         if location := self._location_policy.skip_reason(posting.workplace, description.title, description.location):
             return location
         if posting.apply_type is ApplyType.CLOSED:

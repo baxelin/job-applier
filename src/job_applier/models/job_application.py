@@ -28,7 +28,7 @@ class JobApplication(StrictModel):
     description: str | None = None
     locale: NonEmptyText
     focus: NonEmptyText
-    is_support_role: bool
+    is_unwanted_role: bool
     fit_percentage: int = Field(ge=0, le=100)
     matched_terms: tuple[str, ...] = ()
     missing_terms: tuple[str, ...] = ()

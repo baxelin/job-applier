@@ -4,7 +4,7 @@ import pytest
 
 from job_applier.config.base_data_loader import BaseDataLoader, BaseDataPaths
 from job_applier.models.base_data import BaseData
-from tests.factories import LegacyDatabaseFile
+from tests.factories import LegacyDatabaseFile, tech_career
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -59,6 +59,7 @@ def resume_data() -> dict:
 @pytest.fixture
 def glossary_data() -> dict:
     return {
+        **tech_career(),
         "terms": [
             {"id": "python", "name": "Python", "category": "language", "synonyms": ["py"]},
             {"id": "docker", "name": "Docker", "category": "devops", "synonyms": []},
@@ -97,7 +98,7 @@ def settings_data() -> dict:
         },
         "searches": [{"keywords": "Desenvolvedor Júnior", "location": "Brasil"}],
         "resume": {
-            "weights": {"area_match": 3, "keyword_match": 2, "support_penalty": 5, "keyword_occurrence_cap": 3},
+            "weights": {"area_match": 3, "keyword_match": 2, "unwanted_area_penalty": 5, "keyword_occurrence_cap": 3},
             "bullets_per_experience": {"minimum": 1, "maximum": 2},
             "bullets_per_project": {"minimum": 1, "maximum": 2},
             "max_projects": 1,
