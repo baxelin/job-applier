@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Perfil · job-applier{% endblock %}
+{% block content %}
+<h1>Perfil</h1>
+
+{% if imported %}<p class="flash ok">Perfil importado. O robô já usa o currículo e as respostas novas.</p>{% endif %}
+
+<section class="card {{ 'ok' if profile.ok else 'alert' }}">
+  <h2>Situação</h2>
+  <p class="pre">{{ profile.text }}</p>
+</section>
+
+<section class="card">
+  <h2>1. Responda a entrevista numa IA de chat</h2>
+  {% if interview_error %}
+  <p class="flash alert">{{ interview_error }}</p>
+  {% else %}
+  <p class="hint">Copie o texto abaixo e cole numa conversa nova do ChatGPT, Claude ou Gemini. A IA faz as perguntas aos poucos;
+    não precisa colar o currículo. No fim, ela entrega um bloco de código com o seu perfil.</p>
+  <textarea id="interview" rows="8" readonly>{{ interview }}</textarea>
+  <button type="button" id="copy">Copiar o texto</button> <span id="copied" class="hint" hidden>Copiado!</span>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>2. Cole aqui o perfil que a IA entregou</h2>
+  {% if problems %}
+  <div class="flash alert">
+    <p>O perfil não foi importado. Corrija estes pontos (ou peça para a IA corrigir) e importe de novo:</p>
+    <ul>{% for problem in problems %}<li>{{ problem }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+  <form method="post" action="/perfil">
+    <textarea name="profile" rows="10" placeholder="Cole o bloco inteiro, do { inicial ao } final">{{ pasted }}</textarea>
+    <button type="submit">Importar perfil</button>
+  </form>
+  <p class="hint">Importar de novo substitui o perfil atual; uma cópia do anterior fica guardada na pasta personal.</p>
+</section>
+
+<script>
+(() => {
+  const button = document.getElementById("copy");
+  if (!button) return;
+  button.addEventListener("click", async () => {
+    const text = document.getElementById("interview");
+    try {
+      await navigator.clipboard.writeText(text.value);
+    } catch {
+      text.select();
+      document.execCommand("copy");
+    }
+    document.getElementById("copied").hidden = false;
+  });
+})();
+</script>
+{% endblock %}

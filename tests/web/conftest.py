@@ -6,6 +6,7 @@ import pytest
 from job_applier.config.json_model_loader import DataFileNotFoundError
 from job_applier.models.job_application import UnknownQuestion
 from job_applier.reporting.daily_summary import DailySummary
+from job_applier.onboarding.resume_builder import ProfileError
 from job_applier.web.answer_book_editor import AnswerBookEditor
 from job_applier.web.command_runner import RunnerError, RunProgress
 from job_applier.web.web_app import WebApp
@@ -64,6 +65,28 @@ class FakeRunner:
         )
 
 
+class FakeOnboarding:
+    def __init__(self) -> None:
+        self.imported: list[str] = []
+        self.problems: list[str] = []
+        self.missing_glossary = False
+
+    def interview_text(self) -> str:
+        if self.missing_glossary:
+            raise DataFileNotFoundError("config/termos.json")
+        return "Você vai me entrevistar <com calma>."
+
+    def import_profile(self, content: str):
+        if self.problems:
+            raise ProfileError(self.problems)
+        self.imported.append(content)
+
+
+@pytest.fixture
+def onboarding() -> FakeOnboarding:
+    return FakeOnboarding()
+
+
 @pytest.fixture
 def runner() -> FakeRunner:
     return FakeRunner()
@@ -77,11 +100,11 @@ def answers_path(tmp_path, answer_book_data):
 
 
 @pytest.fixture
-def make_app(answers_path, example_base_data, runner):
+def make_app(answers_path, example_base_data, runner, onboarding):
     def make(questions=(), base_data=example_base_data) -> WebApp:
         return WebApp(
             FakeBaseDataLoader(base_data), FakeSummaryBuilder(questions), AnswerBookEditor(answers_path), runner,
-            today=lambda: TODAY,
+            onboarding, today=lambda: TODAY,
         )
 
     return make

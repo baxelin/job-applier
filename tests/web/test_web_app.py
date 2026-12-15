@@ -85,6 +85,42 @@ class TestOtherRoutes:
         assert make_app()(Request("GET", "/nada")).status == 404
 
 
+class TestProfile:
+    def test_shows_the_interview_to_copy_escaped(self, make_app):
+        page = html(make_app()(Request("GET", "/perfil")))
+
+        assert "Você vai me entrevistar &lt;com calma&gt;." in page
+        assert 'id="copy"' in page and 'action="/perfil"' in page
+
+    def test_the_dashboard_points_to_the_profile_page_without_a_profile(self, make_app):
+        assert '<a href="/perfil">Montar o perfil' in html(make_app(base_data=None)(Request("GET", "/")))
+
+    def test_imports_the_pasted_profile_and_confirms(self, make_app, onboarding):
+        app = make_app()
+        response = app(Request("POST", "/perfil", form={"profile": '{"contact": {}}'}))
+
+        assert onboarding.imported == ['{"contact": {}}']
+        assert dict(response.headers)["Location"] == "/perfil?importado=1"
+        assert "Perfil importado." in html(app(Request("GET", "/perfil", query={"importado": "1"})))
+
+    def test_lists_the_problems_and_keeps_the_pasted_text(self, make_app, onboarding):
+        onboarding.problems = ["Habilidades: o termo \"excell\" não existe no glossário."]
+
+        response = make_app()(Request("POST", "/perfil", form={"profile": '{"skills": "excell"}'}))
+
+        page = html(response)
+        assert response.status == 200 and "O perfil não foi importado." in page
+        assert "o termo &#34;excell&#34; não existe no glossário." in page
+        assert "{&#34;skills&#34;: &#34;excell&#34;}</textarea>" in page
+
+    def test_explains_a_missing_glossary(self, make_app, onboarding):
+        onboarding.missing_glossary = True
+
+        page = html(make_app()(Request("GET", "/perfil")))
+
+        assert "Arquivo não encontrado" in page and 'id="copy"' not in page
+
+
 class TestRunCommands:
     def test_shows_one_button_per_action_with_the_job_limit(self, make_app):
         page = html(make_app()(Request("GET", "/executar")))

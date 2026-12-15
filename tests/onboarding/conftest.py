@@ -1,4 +1,8 @@
+import json
+
 import pytest
+
+from job_applier.config.base_data_loader import BaseDataPaths
 
 
 @pytest.fixture
@@ -52,3 +56,14 @@ def profile_data() -> dict:
             "career": {"names": ["recursos humanos", "rh"], "years": 6},
         },
     }
+
+
+@pytest.fixture
+def paths(tmp_path, hr_glossary, example_base_data) -> BaseDataPaths:
+    paths = BaseDataPaths.from_project_root(tmp_path)
+    paths.glossary.parent.mkdir()
+    paths.glossary.write_text(hr_glossary.model_dump_json(), encoding="utf-8")
+    settings = example_base_data.settings.model_dump(mode="json")
+    settings["filters"]["job_languages"] = ["pt"]
+    paths.settings.write_text(json.dumps(settings), encoding="utf-8")
+    return paths

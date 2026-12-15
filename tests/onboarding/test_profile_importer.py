@@ -11,17 +11,6 @@ from job_applier.onboarding.resume_builder import ProfileError
 MOMENT = datetime(2026, 12, 15, 16, 40, 5)
 
 
-@pytest.fixture
-def paths(tmp_path, hr_glossary, example_base_data) -> BaseDataPaths:
-    paths = BaseDataPaths.from_project_root(tmp_path)
-    paths.glossary.parent.mkdir()
-    paths.glossary.write_text(hr_glossary.model_dump_json(), encoding="utf-8")
-    settings = example_base_data.settings.model_dump(mode="json")
-    settings["filters"]["job_languages"] = ["pt"]
-    paths.settings.write_text(json.dumps(settings), encoding="utf-8")
-    return paths
-
-
 def write_profile(tmp_path: Path, content: str) -> Path:
     path = tmp_path / "perfil.json"
     path.write_text(content, encoding="utf-8")
@@ -62,6 +51,21 @@ class TestProfileImporter:
             importer(paths).import_file(write_profile(tmp_path, '{"contact": {'))
 
         assert "não está no formato JSON (linha 1" in error.value.problems[0]
+
+    def test_imports_the_text_pasted_from_the_chat_with_the_code_fence(self, paths, profile_data):
+        pasted = f"Aqui está o seu perfil:\n```json\n{json.dumps(profile_data, ensure_ascii=False)}\n```\nBoa sorte!"
+
+        base_data = importer(paths).import_text(pasted)
+
+        assert base_data.resume.contact.full_name == "Ana Exemplo" and paths.resume.exists()
+
+    def test_explains_a_text_without_the_profile(self, paths):
+        with pytest.raises(ProfileError, match="Não encontrei o perfil no texto"):
+            importer(paths).import_text("Desculpe, não consegui montar o perfil.")
+
+    def test_explains_a_missing_file(self, tmp_path, paths):
+        with pytest.raises(ProfileError, match="Arquivo não encontrado"):
+            importer(paths).import_file(tmp_path / "nao-existe.json")
 
     def test_accepts_the_byte_order_mark_of_windows_notepad(self, tmp_path, paths, profile_data):
         path = tmp_path / "perfil.json"

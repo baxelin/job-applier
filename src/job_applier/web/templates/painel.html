@@ -6,6 +6,7 @@
 <section class="card {{ 'ok' if profile.ok else 'alert' }}">
   <h2>Perfil</h2>
   <p class="pre">{{ profile.text }}</p>
+  {% if not profile.ok %}<p><a href="/perfil">Montar o perfil com a entrevista</a></p>{% endif %}
 </section>
 
 <section class="numbers">

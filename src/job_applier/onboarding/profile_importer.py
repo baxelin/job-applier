@@ -36,7 +36,15 @@ class ProfileImporter:
         self._now = now
 
     def import_file(self, profile_path: Path) -> BaseData:
-        data = self._read(profile_path)
+        try:
+            content = profile_path.read_text(encoding="utf-8-sig")
+        except FileNotFoundError as error:
+            raise ProfileError([f"Arquivo não encontrado: {profile_path}"]) from error
+        return self.import_text(content)
+
+    def import_text(self, content: str) -> BaseData:
+        """Importa o perfil colado como texto (o bloco que a IA entregou, com ou sem a cerca ```json)."""
+        data = self._parse(content)
         try:
             profile = CandidateProfile.model_validate(data)
         except ValidationError as error:
@@ -57,17 +65,18 @@ class ProfileImporter:
         return base_data
 
     @staticmethod
-    def _read(path: Path) -> object:
+    def _parse(content: str) -> object:
+        start, end = content.find("{"), content.rfind("}")
+        if start == -1:
+            raise ProfileError(
+                ["Não encontrei o perfil no texto. Copie o bloco inteiro que a IA entregou, do { inicial ao } final."]
+            )
         try:
-            content = path.read_text(encoding="utf-8-sig")
-        except FileNotFoundError as error:
-            raise ProfileError([f"Arquivo não encontrado: {path}"]) from error
-        try:
-            return json.loads(content)
+            return json.loads(content[start : end + 1] if end > start else content[start:])
         except json.JSONDecodeError as error:
             raise ProfileError(
                 [
-                    f"O arquivo não está no formato JSON (linha {error.lineno}, coluna {error.colno}). "
+                    f"O perfil não está no formato JSON (linha {error.lineno}, coluna {error.colno}). "
                     "Copie de novo o bloco inteiro que a IA entregou, do { inicial ao } final."
                 ]
             ) from error

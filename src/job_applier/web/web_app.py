@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import date
 from pathlib import Path
 from urllib.parse import urlencode
@@ -7,6 +7,8 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from job_applier.config.base_data_loader import BaseDataLoader
 from job_applier.config.json_model_loader import DataFileError
+from job_applier.onboarding.onboarding import Onboarding
+from job_applier.onboarding.resume_builder import ProfileError
 from job_applier.reporting.daily_summary import DailySummaryBuilder
 from job_applier.web.answer_book_editor import AnswerBookEditError, AnswerBookEditor
 from job_applier.web.command_runner import CommandRunner, RunnerError
@@ -15,7 +17,8 @@ from job_applier.web.router import Router
 
 
 class WebApp:
-    """Interface no navegador: painel do dia, botões para rodar os comandos e as perguntas que travam vagas."""
+    """Interface no navegador: painel do dia, perfil (onboarding), botões para rodar os comandos e as perguntas
+    que travam vagas."""
 
     TEMPLATES_DIR = Path(__file__).parent / "templates"
 
@@ -25,10 +28,12 @@ class WebApp:
         summary_builder: DailySummaryBuilder,
         answer_editor: AnswerBookEditor,
         runner: CommandRunner,
+        onboarding: Onboarding,
         today: Callable[[], date] = date.today,
     ) -> None:
         self._base_data_loader = base_data_loader
         self._runner = runner
+        self._onboarding = onboarding
         self._summary_builder = summary_builder
         self._answer_editor = answer_editor
         self._today = today
@@ -39,6 +44,8 @@ class WebApp:
         self._router.get("/", self._dashboard)
         self._router.get("/perguntas", self._questions)
         self._router.post("/perguntas", self._answer_question)
+        self._router.get("/perfil", self._profile_page)
+        self._router.post("/perfil", self._import_profile)
         self._router.get("/executar", self._run_page)
         self._router.post("/executar", self._start_command)
         self._router.post("/executar/parar", self._stop_command)
@@ -72,6 +79,35 @@ class WebApp:
             message = "Ainda não existe respostas.json: faça o onboarding (entrevista e importar) antes."
             return Response.redirect(f"/perguntas?{urlencode({'erro': message, 'pergunta': question})}")
         return Response.redirect(f"/perguntas?{urlencode({'salva': question})}")
+
+    def _profile_page(self, request: Request) -> Response:
+        return self._render_profile_page(imported=request.query.get("importado") == "1")
+
+    def _import_profile(self, request: Request) -> Response:
+        content = request.form.get("profile", "")
+        try:
+            self._onboarding.import_profile(content)
+        except ProfileError as error:
+            return self._render_profile_page(problems=error.problems, pasted=content)
+        except DataFileError as error:
+            return self._render_profile_page(problems=[str(error)], pasted=content)
+        return Response.redirect("/perfil?importado=1")
+
+    def _render_profile_page(self, imported: bool = False, problems: Sequence[str] = (), pasted: str = "") -> Response:
+        try:
+            interview, interview_error = self._onboarding.interview_text(), None
+        except DataFileError as error:
+            interview, interview_error = "", str(error)
+        return self._page(
+            "perfil.html",
+            summary=self._summary_builder.build(self._today()),
+            profile=self._profile_status(),
+            interview=interview,
+            interview_error=interview_error,
+            imported=imported,
+            problems=problems,
+            pasted=pasted,
+        )
 
     def _run_page(self, request: Request) -> Response:
         return self._page(

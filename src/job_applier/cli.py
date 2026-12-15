@@ -30,6 +30,7 @@ from job_applier.matching.location_policy import LocationPolicy
 from job_applier.models.automation_settings import AutomationSettings
 from job_applier.models.base_data import BaseData
 from job_applier.models.job_application import JobApplication
+from job_applier.onboarding.onboarding import Onboarding
 from job_applier.onboarding.profile_importer import ProfileImporter
 from job_applier.reporting.daily_summary import DailySummaryBuilder
 from job_applier.resume.resume_archive import ResumeArchive
@@ -200,7 +201,8 @@ class CommandLine:
     def _web_command(self, port: int) -> WebCommand:
         runner = CommandRunner(ProgramLauncher(self._project_root), self.stop_request_path(self._project_root))
         answers = AnswerBookEditor(self._paths().answer_book)
-        app = WebApp(self._base_data_loader(), self._summary_builder(), answers, runner)
+        onboarding = Onboarding(self._paths().glossary, ProfileImporter(self._paths()))
+        app = WebApp(self._base_data_loader(), self._summary_builder(), answers, runner, onboarding)
         return WebCommand(LocalWebServer(app, port), on_close=runner.shutdown)
 
     def _daily_report_command(self) -> DailyReportCommand:
