@@ -28,7 +28,7 @@ class Contact(StrictModel):
     phone: NonEmptyText
     location: NonEmptyText
     linkedin_url: HttpUrl
-    github_url: HttpUrl
+    github_url: HttpUrl | None = None
     website_url: HttpUrl | None = None
 
 

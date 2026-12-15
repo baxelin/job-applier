@@ -25,6 +25,11 @@ class TestResume:
 
         assert resume.skill_terms() == {"python"}
 
+    def test_github_is_optional(self, resume_data):
+        del resume_data["contact"]["github_url"]
+
+        assert Resume.model_validate(resume_data).contact.github_url is None
+
     def test_requires_at_least_two_summaries(self, resume_data):
         resume_data["summaries"] = resume_data["summaries"][:1]
 

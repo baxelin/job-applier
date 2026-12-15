@@ -57,6 +57,17 @@ class TestHtmlResumeRenderer:
         assert "Portfólio:" not in without_website
         assert "<strong>Portfólio:</strong>" in with_website and ">pessoa.vercel.app</a>" in with_website
 
+    def test_hides_github_when_not_defined(self, tailoring_resume, tailoring_glossary, resume_settings):
+        resume = tailoring_resume.model_copy(
+            update={"contact": tailoring_resume.contact.model_copy(update={"github_url": None})}
+        )
+
+        with_github = render(tailoring_resume, tailoring_glossary, resume_settings, Locale.PT)
+        without_github = render(resume, tailoring_glossary, resume_settings, Locale.PT)
+
+        assert "<strong>GitHub:</strong>" in with_github
+        assert "GitHub" not in without_github
+
     def test_escapes_html_from_data(self, tailoring_resume, tailoring_glossary, resume_settings):
         resume = tailoring_resume.model_copy(
             update={"contact": tailoring_resume.contact.model_copy(update={"location": "<b>SP</b>"})}
