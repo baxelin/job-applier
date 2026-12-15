@@ -203,3 +203,25 @@ class TestLinkedInBrowser:
             first.open(page)
 
         assert any((tmp_path / "profile").iterdir())
+
+    def test_notices_the_login_while_waiting(self, tmp_path, browser):
+        (tmp_path / "feed").mkdir()
+        feed = local_page(tmp_path / "feed", "index.html", "<html><body>Feed</body></html>")
+        browser._LOGIN_URL = local_page(
+            tmp_path, "login.html", f"<html><body><script>setTimeout(() => location.href = '{feed}', 2000)</script></body></html>"
+        )
+
+        assert browser.wait_for_login(timeout_seconds=5, poll_seconds=0.5)
+
+    def test_notices_the_login_by_the_session_cookie_on_any_page(self, tmp_path, browser):
+        browser._LOGIN_URL = local_page(tmp_path, "boas-vindas.html", "<html><body>Bem-vindo!</body></html>")
+        browser._context.add_cookies(
+            [{"name": "li_at", "value": "sessao", "domain": ".www.linkedin.com", "path": "/"}]
+        )
+
+        assert browser.wait_for_login(timeout_seconds=5, poll_seconds=0.5)
+
+    def test_keeps_waiting_without_session(self, tmp_path, browser):
+        browser._LOGIN_URL = local_page(tmp_path, "login.html", "<html><body>Entrar</body></html>")
+
+        assert not browser.wait_for_login(timeout_seconds=1, poll_seconds=0.5)

@@ -68,6 +68,8 @@ class LinkedInBrowser(JobBrowser, ApplicationBrowser):
     _LOGIN_URL = "https://www.linkedin.com/login"
     _FEED_URL = "https://www.linkedin.com/feed/"
     _LOGGED_IN_URL_PARTS = ("/feed", "/jobs", "/in/", "/mynetwork")
+    _SESSION_COOKIE = "li_at"
+    _SESSION_COOKIE_URL = "https://www.linkedin.com"
     _CONTENT_TIMEOUT_MS = 15_000
     _NAVIGATION_ATTEMPTS = 2
     _JOB_DESCRIPTION = (
@@ -228,14 +230,24 @@ class LinkedInBrowser(JobBrowser, ApplicationBrowser):
         return self._is_logged_in_url(self._current_page().url)
 
     def wait_for_login(self, timeout_seconds: float, poll_seconds: float = 2) -> bool:
-        """Abre a tela de login e espera a pessoa entrar manualmente (pelo noVNC no Docker)."""
+        """Abre a tela de login e espera a pessoa entrar manualmente (na janela do Firefox ou pelo noVNC no Docker).
+
+        Depois do login o LinkedIn pode parar em telas intermediárias (verificação, "salvar senha", boas-vindas)
+        com endereços que não são do site logado; o cookie de sessão aparece assim que a pessoa entra.
+        """
         self.open(self._LOGIN_URL)
         deadline = time.monotonic() + timeout_seconds
         while time.monotonic() < deadline:
-            if self._is_logged_in_url(self._current_page().url):
+            if self._has_session_cookie() or self._is_logged_in_url(self._current_page().url):
                 return True
             time.sleep(poll_seconds)
         return False
+
+    def _has_session_cookie(self) -> bool:
+        if self._context is None:
+            raise RuntimeError("Use o navegador dentro de um bloco 'with'.")
+        cookies = self._context.cookies(self._SESSION_COOKIE_URL)
+        return any(cookie["name"] == self._SESSION_COOKIE for cookie in cookies)
 
     def _wait_for(self, selector: str) -> None:
         if not self._appears(selector, self._CONTENT_TIMEOUT_MS):
