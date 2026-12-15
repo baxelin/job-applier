@@ -8,6 +8,8 @@ from job_applier.answering.form_answerer import FormAnswerer
 from job_applier.app import Application
 from job_applier.commands.daily_report_command import DailyReportCommand
 from job_applier.commands.generate_resumes_command import GenerateResumesCommand
+from job_applier.commands.import_profile_command import ImportProfileCommand
+from job_applier.commands.interview_command import InterviewCommand
 from job_applier.commands.login_command import LoginCommand
 from job_applier.commands.refresh_report_command import RefreshReportCommand
 from job_applier.commands.regression_command import RegressionCommand
@@ -26,10 +28,12 @@ from job_applier.matching.location_policy import LocationPolicy
 from job_applier.models.automation_settings import AutomationSettings
 from job_applier.models.base_data import BaseData
 from job_applier.models.job_application import JobApplication
+from job_applier.onboarding.profile_importer import ProfileImporter
 from job_applier.reporting.daily_summary import DailySummaryBuilder
 from job_applier.resume.resume_archive import ResumeArchive
 from job_applier.resume.resume_generator import ResumeGenerator
 from job_applier.resume.resume_upload_file import ResumeUploadFileLoader
+from job_applier.runtime_environment import RuntimeEnvironment
 from job_applier.storage.application_repository import SqliteApplicationRepository
 from job_applier.storage.application_tracker import ApplicationTracker
 from job_applier.storage.database import Database
@@ -37,7 +41,6 @@ from job_applier.storage.excel_report_writer import ExcelReportWriter
 from job_applier.storage.scan_run_repository import SqliteScanRunRepository
 from job_applier.storage.search_progress_repository import SqliteSearchProgressRepository
 from job_applier.storage.unknown_question_repository import SqliteUnknownQuestionRepository
-from job_applier.runtime_environment import RuntimeEnvironment
 from job_applier.termination import TerminationSignal
 
 
@@ -91,6 +94,10 @@ class CommandLine:
                 return self._then_report(self._search_and_apply_command(parsed.max_jobs).run())
             case "regressao":
                 return self._regression_command().run(parsed.action, parsed.name)
+            case "entrevista":
+                return InterviewCommand(self._paths().glossary, self._project_root / "entrevista.txt").run()
+            case "importar":
+                return ImportProfileCommand(ProfileImporter(self._paths())).run(parsed.profile)
             case _:
                 return Application(base_data_loader=self._base_data_loader()).run()
 
@@ -147,6 +154,11 @@ class CommandLine:
         )
         regression.add_argument("action", choices=[RegressionCommand.RECORD, RegressionCommand.COMPARE])
         regression.add_argument("name", nargs="?", default="base", help="Nome da foto (padrão: base).")
+        commands.add_parser("entrevista", help="Grava entrevista.txt, o roteiro para montar o perfil com uma IA de chat.")
+        profile_import = commands.add_parser(
+            "importar", help="Importa o perfil.json da entrevista: gera personal/cv_base.json e respostas.json."
+        )
+        profile_import.add_argument("profile", type=Path, metavar="perfil.json", help="Arquivo entregue pela IA.")
         return parser
 
     def _then_report(self, exit_code: int) -> int:
@@ -292,7 +304,10 @@ class CommandLine:
         return ResumeGenerator(base_data, ResumeArchive(self._data_dir / "cvs"))
 
     def _base_data_loader(self) -> BaseDataLoader:
-        return BaseDataLoader(BaseDataPaths.from_project_root(self._project_root))
+        return BaseDataLoader(self._paths())
+
+    def _paths(self) -> BaseDataPaths:
+        return BaseDataPaths.from_project_root(self._project_root)
 
     def _tracker(self) -> ApplicationTracker:
         return ApplicationTracker(

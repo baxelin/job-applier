@@ -110,6 +110,19 @@ Todos os comandos funcionam assim, trocando `docker compose run --rm --service-p
 - O login do LinkedIn fica salvo na pasta `profile/`, separado do login do Docker.
 - O WeasyPrint não roda no Windows (faltam as bibliotecas do Pango). O PDF do CV é impresso pelo Microsoft Edge ou pelo Google Chrome instalado; sem nenhum dos dois, rode `.venv\Scripts\python -m playwright install chromium`. O resultado é o mesmo layout, com a fonte Lato.
 
+### Montar o perfil com uma entrevista (onboarding)
+
+Em vez de preencher `cv_base.json` e `respostas.json` à mão, a pessoa responde uma entrevista numa IA de chat (ChatGPT, Claude ou Gemini). O currículo nunca é colado: tudo vem das respostas.
+
+```bat
+.venv\Scripts\python -m job_applier --pasta perfis\maria entrevista
+.venv\Scripts\python -m job_applier --pasta perfis\maria importar perfil.json
+```
+
+1. `entrevista` grava `entrevista.txt` na pasta da pessoa, com as áreas e os termos do glossário dela. Cole o texto numa conversa nova da IA e responda.
+2. No fim, a IA entrega um bloco JSON: salve como `perfil.json`.
+3. `importar` confere tudo e grava `personal/cv_base.json` e `personal/respostas.json`. Os problemas aparecem em português simples ("Experiência 2 (Empresa), data de início: use o formato AAAA-MM") e nada é gravado até estar tudo certo. Arquivos que já existiam ganham uma cópia antes de serem substituídos.
+
 ### Outra pessoa no mesmo programa
 
 Com `--pasta`, outra pessoa usa o programa com os próprios dados, regras, banco e login. A pasta tem o mesmo formato da raiz (`personal/`, `config/`, `data/` e `profile/`):

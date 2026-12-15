@@ -45,6 +45,13 @@ class TestBestAvailable:
         assert isinstance(PdfExporter.best_available(), ChromiumPdfExporter)
 
 
+class TestWeasyPrintAvailability:
+    def test_checks_without_printing_the_library_warning(self, capsys):
+        WeasyPrintPdfExporter.is_available()
+
+        assert capsys.readouterr() == ("", "")
+
+
 class TestEmbeddedAssets:
     def test_embeds_fonts_as_data_uri(self, tmp_path):
         (tmp_path / "fonts").mkdir()

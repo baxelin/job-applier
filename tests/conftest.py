@@ -4,6 +4,7 @@ import pytest
 
 from job_applier.config.base_data_loader import BaseDataLoader, BaseDataPaths
 from job_applier.models.base_data import BaseData
+from job_applier.models.glossary import Glossary
 from tests.factories import LegacyDatabaseFile, tech_career
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -107,3 +108,26 @@ def settings_data() -> dict:
         },
         "scan": {"max_pages_per_search": 2, "max_consecutive_extraction_errors": 2, "login_timeout_minutes": 5},
     }
+
+
+@pytest.fixture
+def hr_glossary() -> Glossary:
+    """Glossário de uma carreira de RH, com DP como área recusada."""
+    return Glossary.model_validate(
+        {
+            "categories": [{"id": "recrutamento"}, {"id": "desenvolvimento"}, {"id": "dp"},
+                           {"id": "ferramenta", "in_summary": False}],
+            "areas": [
+                {"id": "dho", "categories": ["desenvolvimento"], "title_words": ["treinamento", "dho"]},
+                {"id": "rs", "categories": ["recrutamento"], "title_words": ["recrutamento"]},
+                {"id": "dp", "categories": ["dp"], "title_words": ["departamento pessoal"], "unwanted": True},
+            ],
+            "terms": [
+                {"id": "recrutamento-e-selecao", "name": "Recrutamento e Seleção", "category": "recrutamento",
+                 "synonyms": ["r&s"]},
+                {"id": "treinamento", "name": "Treinamento e Desenvolvimento", "category": "desenvolvimento"},
+                {"id": "folha", "name": "Folha de Pagamento", "category": "dp"},
+                {"id": "excel", "name": "Excel", "category": "ferramenta"},
+            ],
+        }
+    )

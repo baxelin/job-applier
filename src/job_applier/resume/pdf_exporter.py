@@ -1,4 +1,6 @@
 import base64
+import contextlib
+import io
 import re
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
@@ -41,10 +43,13 @@ class WeasyPrintPdfExporter(PdfExporter):
 
     @staticmethod
     def is_available() -> bool:
-        try:
-            import weasyprint  # noqa: F401
-        except (ImportError, OSError):
-            return False
+        """Sem o Pango, a importação falha e o WeasyPrint ainda imprime um aviso em inglês: a saída é descartada,
+        porque no Windows a falta dele é esperada (o PDF sai pelo Chromium)."""
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                import weasyprint  # noqa: F401
+            except (ImportError, OSError):
+                return False
         return True
 
     def export(self, html: str) -> bytes:

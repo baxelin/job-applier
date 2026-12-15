@@ -23,10 +23,12 @@ class CareerArea(StrictModel):
     """Área de atuação, reconhecida na vaga pelas categorias dos termos citados e por palavras do título.
 
     O id é também a tag usada no CV base (resumos, bullets, skills). Uma área recusada (unwanted) não é foco:
-    a vaga em que ela pesa mais que as outras é ignorada, e itens do CV só dela perdem pontos.
+    a vaga em que ela pesa mais que as outras é ignorada, e itens do CV só dela perdem pontos. A descrição
+    explica a área para a entrevista do onboarding.
     """
 
     id: Slug
+    description: NonEmptyText | None = None
     categories: list[CategoryId] = Field(min_length=1)
     title_words: list[NonEmptyText] = []
     unwanted: bool = False
