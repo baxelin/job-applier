@@ -2,6 +2,7 @@ from collections.abc import Sequence
 
 from job_applier.answering.brazilian_location import BrazilianLocation
 from job_applier.answering.option_matcher import OptionMatcher
+from job_applier.answering.question_key import QuestionKey
 from job_applier.answering.salary_calculator import SalaryCalculator
 from job_applier.answering.skill_experience import SkillExperience
 from job_applier.matching.keyword_extractor import KeywordExtractor
@@ -47,6 +48,9 @@ class FormAnswerer:
         experience = answer_book.experience
         self._experience_filter = WordFilter(experience.patterns) if experience else None
         self._answer_filters = [(answer, WordFilter(answer.patterns)) for answer in answer_book.answers]
+        self._direct_answers = {
+            QuestionKey.of(pattern): answer for answer in answer_book.answers for pattern in answer.patterns
+        }
         self._matcher = matcher or OptionMatcher()
         self._location_policy = location_policy or LocationPolicy([])
         workplace = answer_book.workplace
@@ -67,22 +71,29 @@ class FormAnswerer:
     def _candidates(self, field: FormField, application: JobApplication) -> list[str]:
         """Respostas possíveis, primeiro no idioma da vaga; opções podem vir no outro idioma.
 
-        Uma resposta pronta (inclusive null) vence a regra geral de experiência.
+        Uma resposta pronta (inclusive null) vence a regra geral de experiência. A resposta direta (padrão igual à
+        pergunta inteira) vence também as regras de salário e de anos, que podem não ter resposta para ela.
         """
         question = field.question
         locale = Locale(application.locale)
+        direct = self._direct_answers.get(QuestionKey.of(question))
+        if direct is not None:
+            return self._ready_answer(direct, locale)
         if self._salary_filter.first_match_in(question):
             return self._salary_answer(question, application, locale)
         if self._years_filter.first_match_in(question):
             return self._years_answer(question)
         answer = self._best_answer(question)
         if answer is not None:
-            if answer.answer is None:
-                return []
-            return [answer.answer.in_locale(locale), answer.answer.in_locale(self._other(locale))]
+            return self._ready_answer(answer, locale)
         if self._is_about_workplace(field):
             return self._workplace_answer(field, application, locale)
         return self._experience_answer(field, locale)
+
+    def _ready_answer(self, answer: Answer, locale: Locale) -> list[str]:
+        if answer.answer is None:
+            return []
+        return [answer.answer.in_locale(locale), answer.answer.in_locale(self._other(locale))]
 
     @staticmethod
     def _other(locale: Locale) -> Locale:

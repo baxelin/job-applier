@@ -296,3 +296,33 @@ class TestSalary:
         job = application(locale="en", location="Belo Horizonte, Minas Gerais, Brazil")
 
         assert answerer.answer(text_field("Pretensão salarial"), job).text == "2400"
+
+
+class TestDirectAnswers:
+    """Resposta cujo padrão é a pergunta inteira (gravada pela tela de perguntas pendentes) vence as regras gerais."""
+
+    @pytest.fixture
+    def direct_answerer(self, answer_book, resume_data, glossary_data) -> FormAnswerer:
+        answers = [
+            *answer_book.answers,
+            {"id": "anos-fde", "patterns": ["quantos anos de experiencia possui como forward deployed engineer"],
+             "answer": {"pt": "0"}},
+            {"id": "salario-usd", "patterns": ["qual sua pretensão salarial em dólares por mês"], "answer": {"pt": "1500"}},
+        ]
+        book = AnswerBook.model_validate({**answer_book.model_dump(), "answers": answers})
+        return FormAnswerer(book, Resume.model_validate(resume_data), Glossary.model_validate(glossary_data))
+
+    def test_wins_the_years_rule_that_has_no_answer(self, direct_answerer):
+        field = text_field("Quantos anos de experiência possui como Forward Deployed Engineer?")
+
+        assert direct_answerer.answer(field, application()).text == "0"
+
+    def test_wins_the_salary_rule(self, direct_answerer):
+        field = text_field("Qual sua pretensão salarial em dólares por mês?", kind=FieldKind.NUMBER)
+
+        assert direct_answerer.answer(field, application()).text == "1500"
+
+    def test_only_when_the_pattern_is_the_whole_question(self, direct_answerer):
+        field = text_field("Quantos anos de experiência com Python?")
+
+        assert direct_answerer.answer(field, application()).text == "1"
