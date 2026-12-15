@@ -58,7 +58,7 @@ class ResumeGenerator:
         self._fit_scorer = FitScorer(base_data.resume, base_data.glossary)
         self._archive = archive
         self._renderer = renderer or HtmlResumeRenderer()
-        self._exporter = exporter or PdfExporter()
+        self._exporter = exporter or PdfExporter.best_available()
         self._today = today
 
     def evaluate(self, job: JobDescription) -> JobEvaluation:
