@@ -104,7 +104,19 @@ python -m venv .venv
 .venv\Scripts\python -m job_applier
 ```
 
-O WeasyPrint não roda no Windows, então os PDFs só são gerados no Docker e o teste de PDF é pulado localmente.
+Todos os comandos funcionam assim, trocando `docker compose run --rm --service-ports app python` por `.venv\Scripts\python` (ex.: `.venv\Scripts\python -m job_applier buscar --max-vagas 10`). Sem Docker:
+
+- O Firefox abre numa janela normal: o login e a busca aparecem na tela, sem o noVNC. Para interromper, use Ctrl+C (a execução fica registrada como interrompida).
+- O login do LinkedIn fica salvo na pasta `profile/`, separado do login do Docker.
+- O WeasyPrint não roda no Windows (faltam as bibliotecas do Pango). O PDF do CV é impresso pelo Microsoft Edge ou pelo Google Chrome instalado; sem nenhum dos dois, rode `.venv\Scripts\python -m playwright install chromium`. O resultado é o mesmo layout, com a fonte Lato.
+
+### Outra pessoa no mesmo programa
+
+Com `--pasta`, outra pessoa usa o programa com os próprios dados, regras, banco e login. A pasta tem o mesmo formato da raiz (`personal/`, `config/`, `data/` e `profile/`):
+
+```bat
+.venv\Scripts\python -m job_applier --pasta perfis\maria buscar --max-vagas 10
+```
 
 ## Roadmap
 

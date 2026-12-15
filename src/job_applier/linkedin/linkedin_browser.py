@@ -61,7 +61,8 @@ class ApplicationBrowser(JobPageBrowser):
 class LinkedInBrowser(JobBrowser, ApplicationBrowser):
     """Firefox controlado pelo Playwright com perfil persistente (a sessão do LinkedIn fica salva).
 
-    No Docker roda com interface numa tela virtual (Xvfb), visível pelo noVNC em http://localhost:6080.
+    No Docker roda com interface numa tela virtual (Xvfb), visível pelo noVNC em http://localhost:6080; no Windows,
+    numa janela normal.
     """
 
     _LOGIN_URL = "https://www.linkedin.com/login"

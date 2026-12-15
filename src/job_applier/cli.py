@@ -37,6 +37,7 @@ from job_applier.storage.excel_report_writer import ExcelReportWriter
 from job_applier.storage.scan_run_repository import SqliteScanRunRepository
 from job_applier.storage.search_progress_repository import SqliteSearchProgressRepository
 from job_applier.storage.unknown_question_repository import SqliteUnknownQuestionRepository
+from job_applier.runtime_environment import RuntimeEnvironment
 from job_applier.termination import TerminationSignal
 
 
@@ -169,7 +170,7 @@ class CommandLine:
 
     def _login_command(self) -> LoginCommand:
         timeout = self._base_data_loader().load().settings.scan.login_timeout_minutes
-        return LoginCommand(self._browser, timeout)
+        return LoginCommand(self._browser, timeout, in_container=RuntimeEnvironment().in_container())
 
     def _scan_command(self, max_jobs: int | None) -> ScanCommand:
         tracker = self._tracker()
