@@ -1,3 +1,4 @@
+import json
 from urllib.parse import parse_qs, urlsplit
 
 from job_applier.models.answer_book import AnswerBook
@@ -82,3 +83,56 @@ class TestOtherRoutes:
 
     def test_unknown_page(self, make_app):
         assert make_app()(Request("GET", "/nada")).status == 404
+
+
+class TestRunCommands:
+    def test_shows_one_button_per_action_with_the_job_limit(self, make_app):
+        page = html(make_app()(Request("GET", "/executar")))
+
+        assert "Buscar vagas e se candidatar" in page and "Entrar no LinkedIn" in page
+        assert page.count('name="max_jobs"') == 2
+        assert 'action="/executar/parar"' in page
+
+    def test_starts_the_chosen_action(self, make_app, runner):
+        response = make_app()(Request("POST", "/executar", form={"action": "buscar-e-aplicar", "max_jobs": " 15 "}))
+
+        assert runner.started == [("buscar-e-aplicar", 15)]
+        assert dict(response.headers)["Location"] == "/executar"
+
+    def test_an_empty_limit_means_no_limit(self, make_app, runner):
+        make_app()(Request("POST", "/executar", form={"action": "login"}))
+
+        assert runner.started == [("login", None)]
+
+    def test_explains_an_invalid_limit(self, make_app, runner):
+        response = make_app()(Request("POST", "/executar", form={"action": "buscar", "max_jobs": "dez"}))
+
+        assert runner.started == []
+        assert redirect_query(response)["erro"] == ["O número de vagas precisa ser um número inteiro, como 20."]
+
+    def test_shows_why_a_command_could_not_start(self, make_app, runner):
+        runner.busy = True
+        app = make_app()
+        response = app(Request("POST", "/executar", form={"action": "buscar"}))
+
+        page = html(app(Request("GET", "/executar", query={"erro": redirect_query(response)["erro"][0]})))
+        assert "Já tem um comando rodando" in page
+
+    def test_stop_asks_the_runner_to_stop(self, make_app, runner):
+        make_app()(Request("POST", "/executar/parar"))
+
+        assert runner.stopped
+
+    def test_progress_comes_as_json_from_the_given_line(self, make_app):
+        response = make_app()(Request("GET", "/executar/andamento", query={"desde": "1"}))
+
+        assert response.content_type.startswith("application/json")
+        assert json.loads(response.body) == {
+            "label": "Buscar vagas e se candidatar", "lines": ["Vaga 1 de 20"], "next": 2, "running": True,
+            "exit_code": None, "stopping": False,
+        }
+
+    def test_an_invalid_position_reads_from_the_start(self, make_app):
+        response = make_app()(Request("GET", "/executar/andamento", query={"desde": "abc"}))
+
+        assert len(json.loads(response.body)["lines"]) == 2

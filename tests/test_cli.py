@@ -8,10 +8,26 @@ from job_applier.linkedin.easy_apply_rehearsal import EasyApplyRehearsal
 from job_applier.linkedin.easy_apply_submission import EasyApplySubmission
 from job_applier.linkedin.job_scanner import JobScanner
 from job_applier.linkedin.search_and_apply import SearchAndApply
+from job_applier.stop_request import StopRequestWatcher
 from tests.conftest import PROJECT_ROOT
 
 
 class TestCommandLine:
+    def test_an_interrupted_command_says_so_and_returns_130(self, tmp_path, monkeypatch, capsys):
+        def interrupt(self, parsed):
+            raise KeyboardInterrupt
+
+        monkeypatch.setattr(CommandLine, "_run_command", interrupt)
+
+        assert CommandLine(project_root=tmp_path).run(["planilha"]) == CommandLine.INTERRUPTED
+        assert "Execução interrompida." in capsys.readouterr().out
+
+    def test_only_browser_commands_answer_the_stop_button(self, tmp_path):
+        command_line = CommandLine(project_root=tmp_path)
+
+        assert isinstance(command_line._stop_watcher("buscar-e-aplicar"), StopRequestWatcher)
+        assert not isinstance(command_line._stop_watcher("painel"), StopRequestWatcher)
+
     def test_cv_command_requires_at_least_one_job(self):
         with pytest.raises(SystemExit):
             CommandLine().run(["cv"])

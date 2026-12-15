@@ -7,6 +7,7 @@ from job_applier.config.json_model_loader import DataFileNotFoundError
 from job_applier.models.job_application import UnknownQuestion
 from job_applier.reporting.daily_summary import DailySummary
 from job_applier.web.answer_book_editor import AnswerBookEditor
+from job_applier.web.command_runner import RunnerError, RunProgress
 from job_applier.web.web_app import WebApp
 
 TODAY = date(2026, 12, 15)
@@ -41,6 +42,33 @@ class FakeBaseDataLoader:
         return self._base_data
 
 
+class FakeRunner:
+    def __init__(self) -> None:
+        self.started: list[tuple[str, int | None]] = []
+        self.stopped = False
+        self.busy = False
+
+    def start(self, action_id: str, max_jobs: int | None = None) -> None:
+        if self.busy:
+            raise RunnerError("Já tem um comando rodando (Entrar no LinkedIn). Espere terminar ou aperte Parar.")
+        self.started.append((action_id, max_jobs))
+
+    def stop(self) -> None:
+        self.stopped = True
+
+    def progress(self, since: int = 0) -> RunProgress:
+        lines = ("Abrindo o Firefox", "Vaga 1 de 20")
+        return RunProgress(
+            label="Buscar vagas e se candidatar", lines=lines[since:], next_line=2, running=True, exit_code=None,
+            stopping=False,
+        )
+
+
+@pytest.fixture
+def runner() -> FakeRunner:
+    return FakeRunner()
+
+
 @pytest.fixture
 def answers_path(tmp_path, answer_book_data):
     path = tmp_path / "respostas.json"
@@ -49,10 +77,10 @@ def answers_path(tmp_path, answer_book_data):
 
 
 @pytest.fixture
-def make_app(answers_path, example_base_data):
+def make_app(answers_path, example_base_data, runner):
     def make(questions=(), base_data=example_base_data) -> WebApp:
         return WebApp(
-            FakeBaseDataLoader(base_data), FakeSummaryBuilder(questions), AnswerBookEditor(answers_path),
+            FakeBaseDataLoader(base_data), FakeSummaryBuilder(questions), AnswerBookEditor(answers_path), runner,
             today=lambda: TODAY,
         )
 

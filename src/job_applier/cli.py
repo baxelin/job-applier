@@ -1,6 +1,7 @@
 import argparse
 import sys
 from collections.abc import Callable, Sequence
+from contextlib import AbstractContextManager, nullcontext
 from datetime import date
 from pathlib import Path
 
@@ -42,8 +43,10 @@ from job_applier.storage.excel_report_writer import ExcelReportWriter
 from job_applier.storage.scan_run_repository import SqliteScanRunRepository
 from job_applier.storage.search_progress_repository import SqliteSearchProgressRepository
 from job_applier.storage.unknown_question_repository import SqliteUnknownQuestionRepository
-from job_applier.termination import TerminationSignal
+from job_applier.stop_request import StopRequestWatcher
+from job_applier.termination import TerminationRequested, TerminationSignal
 from job_applier.web.answer_book_editor import AnswerBookEditor
+from job_applier.web.command_runner import CommandRunner, ProgramLauncher
 from job_applier.web.server import LocalWebServer
 from job_applier.web.web_app import WebApp
 
@@ -54,6 +57,9 @@ class CommandLine:
     Tudo o que é de uma pessoa (personal/, config/, data/ e profile/) fica numa mesma pasta, a raiz do projeto
     por padrão. Com --pasta, outra pessoa usa o mesmo programa com os próprios dados, regras e login.
     """
+
+    INTERRUPTED = 130
+    STOPPABLE_COMMANDS = frozenset({"login", "buscar", "ensaiar", "aplicar", "buscar-e-aplicar"})
 
     def __init__(self, project_root: Path | None = None) -> None:
         self._project_root = project_root or Path.cwd()
@@ -73,10 +79,26 @@ class CommandLine:
     def _execute(self, parsed: argparse.Namespace) -> int:
         self._log.configure()
         try:
-            with TerminationSignal():
+            with TerminationSignal(), self._stop_watcher(parsed.command):
                 return self._run_command(parsed)
+        except (KeyboardInterrupt, TerminationRequested):
+            print("Execução interrompida.")
+            return self.INTERRUPTED
         finally:
             self._log.close()
+
+    def _stop_watcher(self, command: str | None) -> AbstractContextManager[object]:
+        """Só os comandos que abrem o navegador atendem ao botão Parar da interface (o painel não pode se parar)."""
+        if command not in self.STOPPABLE_COMMANDS:
+            return nullcontext()
+        return StopRequestWatcher(
+            self.stop_request_path(self._project_root), discard_stale=not ProgramLauncher.launched_this_process()
+        )
+
+    @staticmethod
+    def stop_request_path(project_root: Path) -> Path:
+        """Arquivo que a interface cria para pedir que a execução em andamento pare."""
+        return project_root / "data" / "parar.pedido"
 
     def _run_command(self, parsed: argparse.Namespace) -> int:
         match parsed.command:
@@ -176,8 +198,10 @@ class CommandLine:
         return exit_code
 
     def _web_command(self, port: int) -> WebCommand:
-        app = WebApp(self._base_data_loader(), self._summary_builder(), AnswerBookEditor(self._paths().answer_book))
-        return WebCommand(LocalWebServer(app, port))
+        runner = CommandRunner(ProgramLauncher(self._project_root), self.stop_request_path(self._project_root))
+        answers = AnswerBookEditor(self._paths().answer_book)
+        app = WebApp(self._base_data_loader(), self._summary_builder(), answers, runner)
+        return WebCommand(LocalWebServer(app, port), on_close=runner.shutdown)
 
     def _daily_report_command(self) -> DailyReportCommand:
         return DailyReportCommand(self._summary_builder())

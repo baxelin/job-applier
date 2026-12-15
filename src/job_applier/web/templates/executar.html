@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Rodar · job-applier{% endblock %}
+{% block content %}
+<h1>Rodar</h1>
+
+{% if error %}<p class="flash alert">{{ error }}</p>{% endif %}
+
+<section class="card" id="actions"{% if progress.running %} hidden{% endif %}>
+  <h2>O que fazer agora</h2>
+  <p class="hint">A janela do Firefox abre sozinha. Não mexa nela enquanto o robô trabalha.</p>
+  {% for action in actions %}
+  <form method="post" action="/executar" class="action">
+    <input type="hidden" name="action" value="{{ action.id }}">
+    <button type="submit">{{ action.label }}</button>
+    {% if action.limited %}
+    <label>até <input type="number" name="max_jobs" min="1" max="1000" value="20"> vagas</label>
+    {% endif %}
+  </form>
+  {% endfor %}
+</section>
+
+<section class="card" id="run"{% if not progress.label %} hidden{% endif %}>
+  <h2 id="run-title">{{ progress.label or "" }}</h2>
+  <p id="run-status" class="meta"></p>
+  <form method="post" action="/executar/parar" id="stop"{% if not progress.running %} hidden{% endif %}>
+    <button type="submit" class="danger">Parar</button>
+  </form>
+  <pre id="log"></pre>
+</section>
+
+<script>
+(() => {
+  const log = document.getElementById("log");
+  const status = document.getElementById("run-status");
+  let next = 0;
+
+  function describe(progress) {
+    if (progress.stopping) return "Parando... o robô termina o passo atual e fecha o navegador.";
+    if (progress.running) return "Rodando.";
+    if (progress.exit_code === 0) return "Terminou.";
+    if (progress.exit_code === 130) return "Interrompido.";
+    return "Terminou com erro: veja as últimas linhas abaixo.";
+  }
+
+  async function refresh() {
+    const response = await fetch("/executar/andamento?desde=" + next);
+    const progress = await response.json();
+    if (!progress.label) return;
+    if (progress.lines.length) {
+      const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 8;
+      log.textContent += progress.lines.join("\n") + "\n";
+      if (atBottom) log.scrollTop = log.scrollHeight;
+    }
+    next = progress.next;
+    document.getElementById("run").hidden = false;
+    document.getElementById("run-title").textContent = progress.label;
+    document.getElementById("stop").hidden = !progress.running || progress.stopping;
+    document.getElementById("actions").hidden = progress.running;
+    status.textContent = describe(progress);
+    if (progress.running) setTimeout(refresh, 1000);
+  }
+
+  refresh();
+})();
+</script>
+{% endblock %}

@@ -9,12 +9,13 @@ from job_applier.config.base_data_loader import BaseDataLoader
 from job_applier.config.json_model_loader import DataFileError
 from job_applier.reporting.daily_summary import DailySummaryBuilder
 from job_applier.web.answer_book_editor import AnswerBookEditError, AnswerBookEditor
+from job_applier.web.command_runner import CommandRunner, RunnerError
 from job_applier.web.http import Request, Response
 from job_applier.web.router import Router
 
 
 class WebApp:
-    """Interface no navegador: painel com a situação do dia e as perguntas que travam vagas para responder."""
+    """Interface no navegador: painel do dia, botões para rodar os comandos e as perguntas que travam vagas."""
 
     TEMPLATES_DIR = Path(__file__).parent / "templates"
 
@@ -23,9 +24,11 @@ class WebApp:
         base_data_loader: BaseDataLoader,
         summary_builder: DailySummaryBuilder,
         answer_editor: AnswerBookEditor,
+        runner: CommandRunner,
         today: Callable[[], date] = date.today,
     ) -> None:
         self._base_data_loader = base_data_loader
+        self._runner = runner
         self._summary_builder = summary_builder
         self._answer_editor = answer_editor
         self._today = today
@@ -36,6 +39,10 @@ class WebApp:
         self._router.get("/", self._dashboard)
         self._router.get("/perguntas", self._questions)
         self._router.post("/perguntas", self._answer_question)
+        self._router.get("/executar", self._run_page)
+        self._router.post("/executar", self._start_command)
+        self._router.post("/executar/parar", self._stop_command)
+        self._router.get("/executar/andamento", self._command_progress)
         self._router.get("/estilo.css", self._stylesheet)
 
     def __call__(self, request: Request) -> Response:
@@ -65,6 +72,39 @@ class WebApp:
             message = "Ainda não existe respostas.json: faça o onboarding (entrevista e importar) antes."
             return Response.redirect(f"/perguntas?{urlencode({'erro': message, 'pergunta': question})}")
         return Response.redirect(f"/perguntas?{urlencode({'salva': question})}")
+
+    def _run_page(self, request: Request) -> Response:
+        return self._page(
+            "executar.html",
+            summary=self._summary_builder.build(self._today()),
+            actions=CommandRunner.ACTIONS,
+            progress=self._runner.progress(),
+            error=request.query.get("erro"),
+        )
+
+    def _start_command(self, request: Request) -> Response:
+        try:
+            self._runner.start(request.form.get("action", ""), self._max_jobs(request.form.get("max_jobs", "")))
+        except RunnerError as error:
+            return Response.redirect(f"/executar?{urlencode({'erro': str(error)})}")
+        return Response.redirect("/executar")
+
+    def _stop_command(self, request: Request) -> Response:
+        self._runner.stop()
+        return Response.redirect("/executar")
+
+    def _command_progress(self, request: Request) -> Response:
+        since = request.query.get("desde", "0")
+        return Response.json(self._runner.progress(int(since) if since.isdigit() else 0).to_json())
+
+    @staticmethod
+    def _max_jobs(text: str) -> int | None:
+        text = text.strip()
+        if not text:
+            return None
+        if not text.isdigit():
+            raise RunnerError("O número de vagas precisa ser um número inteiro, como 20.")
+        return int(text)
 
     def _stylesheet(self, request: Request) -> Response:
         return Response.text((self.TEMPLATES_DIR / "estilo.css").read_text(encoding="utf-8"), "text/css; charset=utf-8")

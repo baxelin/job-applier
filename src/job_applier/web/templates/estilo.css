@@ -24,3 +24,8 @@ h2 { font-size: 1.1rem; margin: 0 0 0.5rem; }
 textarea { width: 100%; padding: 0.5rem; font: inherit; border: 1px solid var(--line); border-radius: 6px; }
 button { margin-top: 0.5rem; padding: 0.5rem 1.1rem; font: inherit; color: #fff; background: var(--accent); border: 0; border-radius: 6px; cursor: pointer; }
 button:hover { filter: brightness(1.1); }
+.action { display: flex; align-items: center; gap: 1rem; margin: 0.6rem 0; }
+.action button { margin-top: 0; min-width: 26rem; text-align: left; }
+.action input[type=number] { width: 5rem; padding: 0.3rem; font: inherit; border: 1px solid var(--line); border-radius: 6px; }
+button.danger { background: #d64545; }
+#log { max-height: 28rem; overflow: auto; margin: 0.8rem 0 0; padding: 0.8rem; background: #1f2933; color: #e4e7eb; border-radius: 6px; font: 0.85rem/1.4 Consolas, monospace; white-space: pre-wrap; }

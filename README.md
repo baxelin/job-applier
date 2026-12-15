@@ -123,6 +123,22 @@ Em vez de preencher `cv_base.json` e `respostas.json` à mão, a pessoa responde
 2. No fim, a IA entrega um bloco JSON: salve como `perfil.json`.
 3. `importar` confere tudo e grava `personal/cv_base.json` e `personal/respostas.json`. Os problemas aparecem em português simples ("Experiência 2 (Empresa), data de início: use o formato AAAA-MM") e nada é gravado até estar tudo certo. Arquivos que já existiam ganham uma cópia antes de serem substituídos.
 
+### Interface no navegador
+
+Para quem prefere não usar o terminal:
+
+```bat
+.venv\Scripts\python -m job_applier --pasta perfis\maria painel
+```
+
+Abre `http://127.0.0.1:8765/` (só na própria máquina, nada fica acessível pela rede):
+
+- **Painel:** candidaturas enviadas no dia, vagas novas e o que está esperando pela pessoa.
+- **Rodar:** botões para entrar no LinkedIn, buscar e se candidatar (com o número máximo de vagas) e tentar de novo as vagas que travaram em pergunta. O andamento aparece ao vivo e o botão **Parar** encerra como um Ctrl+C: a execução fica registrada como interrompida e o Firefox fecha. Roda um comando por vez.
+- **Perguntas pendentes:** as perguntas que travam vagas, com um campo para responder. A resposta entra no `respostas.json` e vale na próxima tentativa.
+
+Fechar a janela do terminal do painel também para o comando em andamento.
+
 ### Outra pessoa no mesmo programa
 
 Com `--pasta`, outra pessoa usa o programa com os próprios dados, regras, banco e login. A pasta tem o mesmo formato da raiz (`personal/`, `config/`, `data/` e `profile/`):
