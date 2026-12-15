@@ -1,0 +1,59 @@
+import json
+from datetime import date, datetime
+
+import pytest
+
+from job_applier.config.json_model_loader import DataFileNotFoundError
+from job_applier.models.job_application import UnknownQuestion
+from job_applier.reporting.daily_summary import DailySummary
+from job_applier.web.answer_book_editor import AnswerBookEditor
+from job_applier.web.web_app import WebApp
+
+TODAY = date(2026, 12, 15)
+
+
+def question(text: str, company: str = "Empresa X") -> UnknownQuestion:
+    moment = datetime(2026, 12, 15, 10)
+    return UnknownQuestion(
+        question=text, occurrences=2, last_company=company, last_title="Analista de RH", first_seen_at=moment,
+        last_seen_at=moment,
+    )
+
+
+class FakeSummaryBuilder:
+    def __init__(self, questions: tuple[UnknownQuestion, ...] = ()) -> None:
+        self._questions = questions
+
+    def build(self, day: date) -> DailySummary:
+        return DailySummary(
+            day=day, sent=(), seen=5, skipped=2, ready_to_send=1, manual_pending=0, question_pending=len(self._questions),
+            failed=(), open_questions=self._questions,
+        )
+
+
+class FakeBaseDataLoader:
+    def __init__(self, base_data=None) -> None:
+        self._base_data = base_data
+
+    def load(self):
+        if self._base_data is None:
+            raise DataFileNotFoundError("personal/cv_base.json")
+        return self._base_data
+
+
+@pytest.fixture
+def answers_path(tmp_path, answer_book_data):
+    path = tmp_path / "respostas.json"
+    path.write_text(json.dumps(answer_book_data, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+@pytest.fixture
+def make_app(answers_path, example_base_data):
+    def make(questions=(), base_data=example_base_data) -> WebApp:
+        return WebApp(
+            FakeBaseDataLoader(base_data), FakeSummaryBuilder(questions), AnswerBookEditor(answers_path),
+            today=lambda: TODAY,
+        )
+
+    return make

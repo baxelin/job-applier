@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Painel · job-applier{% endblock %}
+{% block content %}
+<h1>Painel de {{ summary.day.strftime("%d/%m/%Y") }}</h1>
+
+<section class="card {{ 'ok' if profile.ok else 'alert' }}">
+  <h2>Perfil</h2>
+  <p class="pre">{{ profile.text }}</p>
+</section>
+
+<section class="numbers">
+  <div class="number"><span>{{ summary.sent | length }}</span>candidaturas enviadas hoje</div>
+  <div class="number"><span>{{ summary.seen }}</span>vagas novas hoje</div>
+  <div class="number"><span>{{ summary.with_resume }}</span>com CV gerado</div>
+  <div class="number"><span>{{ summary.skipped }}</span>ignoradas pelos filtros</div>
+</section>
+
+{% if summary.sent %}
+<section class="card">
+  <h2>Enviadas hoje</h2>
+  <ul>{% for item in summary.sent %}<li>{{ item.company }}: {{ item.title }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>Esperando por você</h2>
+  {% if summary.ready_to_send or summary.manual_pending or summary.question_pending or summary.failed %}
+  <ul>
+    {% if summary.ready_to_send %}<li>{{ summary.ready_to_send }} prontas para enviar</li>{% endif %}
+    {% if summary.manual_pending %}<li>{{ summary.manual_pending }} para aplicar no site da empresa (planilha, coluna "Link para aplicar")</li>{% endif %}
+    {% if summary.question_pending %}<li>{{ summary.question_pending }} travadas por pergunta: <a href="/perguntas">responder as perguntas</a></li>{% endif %}
+    {% if summary.failed %}<li>{{ summary.failed | length }} com erro: conferir no LinkedIn antes de tentar de novo
+      <ul>{% for item in summary.failed %}<li>{{ item.company }}: {{ item.title }}</li>{% endfor %}</ul></li>{% endif %}
+  </ul>
+  {% else %}
+  <p>Nada esperando por você.</p>
+  {% endif %}
+</section>
+{% endblock %}

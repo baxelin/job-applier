@@ -14,6 +14,7 @@ from job_applier.commands.login_command import LoginCommand
 from job_applier.commands.refresh_report_command import RefreshReportCommand
 from job_applier.commands.regression_command import RegressionCommand
 from job_applier.commands.scan_command import BrowserRun, ScanCommand
+from job_applier.commands.web_command import WebCommand
 from job_applier.config.base_data_loader import BaseDataLoader, BaseDataPaths
 from job_applier.execution_log import ExecutionLog
 from job_applier.linkedin.easy_apply_filler import EasyApplyFiller
@@ -42,6 +43,9 @@ from job_applier.storage.scan_run_repository import SqliteScanRunRepository
 from job_applier.storage.search_progress_repository import SqliteSearchProgressRepository
 from job_applier.storage.unknown_question_repository import SqliteUnknownQuestionRepository
 from job_applier.termination import TerminationSignal
+from job_applier.web.answer_book_editor import AnswerBookEditor
+from job_applier.web.server import LocalWebServer
+from job_applier.web.web_app import WebApp
 
 
 class CommandLine:
@@ -98,6 +102,8 @@ class CommandLine:
                 return InterviewCommand(self._paths().glossary, self._project_root / "entrevista.txt").run()
             case "importar":
                 return ImportProfileCommand(ProfileImporter(self._paths())).run(parsed.profile)
+            case "painel":
+                return self._web_command(parsed.port).run()
             case _:
                 return Application(base_data_loader=self._base_data_loader()).run()
 
@@ -159,6 +165,8 @@ class CommandLine:
             "importar", help="Importa o perfil.json da entrevista: gera personal/cv_base.json e respostas.json."
         )
         profile_import.add_argument("profile", type=Path, metavar="perfil.json", help="Arquivo entregue pela IA.")
+        web = commands.add_parser("painel", help="Abre a interface no navegador (painel e perguntas pendentes).")
+        web.add_argument("--porta", dest="port", type=int, default=8765, help="Porta local (padrão: 8765).")
         return parser
 
     def _then_report(self, exit_code: int) -> int:
@@ -167,11 +175,16 @@ class CommandLine:
         self._daily_report_command().run()
         return exit_code
 
+    def _web_command(self, port: int) -> WebCommand:
+        app = WebApp(self._base_data_loader(), self._summary_builder(), AnswerBookEditor(self._paths().answer_book))
+        return WebCommand(LocalWebServer(app, port))
+
     def _daily_report_command(self) -> DailyReportCommand:
-        return DailyReportCommand(
-            DailySummaryBuilder(
-                SqliteApplicationRepository(self._database), SqliteUnknownQuestionRepository(self._database)
-            )
+        return DailyReportCommand(self._summary_builder())
+
+    def _summary_builder(self) -> DailySummaryBuilder:
+        return DailySummaryBuilder(
+            SqliteApplicationRepository(self._database), SqliteUnknownQuestionRepository(self._database)
         )
 
     def _generate_resumes_command(self) -> GenerateResumesCommand:

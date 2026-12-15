@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}job-applier{% endblock %}</title>
+  <link rel="stylesheet" href="/estilo.css">
+</head>
+<body>
+  <header>
+    <strong class="brand">job-applier</strong>
+    <nav>
+      <a href="/">Painel</a>
+      <a href="/perguntas">Perguntas pendentes{% if summary.open_questions %} <span class="badge">{{ summary.open_questions | length }}</span>{% endif %}</a>
+    </nav>
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

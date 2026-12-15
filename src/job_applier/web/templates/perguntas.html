@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Perguntas pendentes · job-applier{% endblock %}
+{% block content %}
+<h1>Perguntas pendentes</h1>
+<p class="hint">Estas perguntas apareceram em formulários e o robô não soube responder, então as vagas ficaram esperando.
+Escreva a resposta como escreveria no formulário. Para perguntas de sim ou não, escreva <strong>Sim</strong> ou <strong>Não</strong>;
+para números, só o número (ex.: <strong>3</strong>). A resposta vale para as próximas vezes que a pergunta aparecer.</p>
+
+{% if saved %}<p class="flash ok">Resposta salva para "{{ saved }}".</p>{% endif %}
+{% if error %}<p class="flash alert">{{ error }}</p>{% endif %}
+
+{% for question in summary.open_questions %}
+<form class="card question" method="post" action="/perguntas">
+  <h2>{{ question.question }}</h2>
+  <p class="meta">Apareceu {{ question.occurrences }}x{% if question.last_company %}, última vez em {{ question.last_company }}{% if question.last_title %} ({{ question.last_title }}){% endif %}{% endif %}</p>
+  <input type="hidden" name="question" value="{{ question.question }}">
+  <textarea name="answer" rows="2" required placeholder="Sua resposta"></textarea>
+  <button type="submit">Salvar resposta</button>
+</form>
+{% else %}
+<p class="card ok">Nenhuma pergunta travando vagas.</p>
+{% endfor %}
+{% endblock %}
