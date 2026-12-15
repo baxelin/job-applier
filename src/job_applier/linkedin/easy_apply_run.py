@@ -210,7 +210,7 @@ class EasyApplyRun(ABC):
 
     def _record_unfinished(self, application: JobApplication, outcome: FillOutcome, evidence: RehearsalEvidence) -> None:
         if outcome.status is FillStatus.UNKNOWN_QUESTIONS:
-            self._tracker.record_unknown_questions(application, outcome.questions)
+            self._tracker.record_unknown_questions(application, outcome.unknown_fields)
             evidence.record_result("pendente, há pergunta sem resposta")
             self._count_success(self.PENDING)
         else:

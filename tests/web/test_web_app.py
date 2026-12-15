@@ -2,6 +2,7 @@ import json
 from urllib.parse import parse_qs, urlsplit
 
 from job_applier.models.answer_book import AnswerBook
+from job_applier.models.form_field import FieldKind
 from job_applier.web.http import Request
 from tests.web.conftest import question
 
@@ -83,6 +84,32 @@ class TestOtherRoutes:
 
     def test_unknown_page(self, make_app):
         assert make_app()(Request("GET", "/nada")).status == 404
+
+
+class TestChoiceQuestions:
+    def test_a_single_choice_shows_one_button_per_option(self, make_app):
+        asked = question("Tem CNH?", kind=FieldKind.RADIO, options=("Yes", "No"))
+
+        page = html(make_app(questions=(asked,))(Request("GET", "/perguntas")))
+
+        assert '<button type="submit" name="answer" value="Yes" class="option">Sim</button>' in page
+        assert '<button type="submit" name="answer" value="No" class="option">Não</button>' in page
+        assert '<textarea name="answer"' not in page
+
+    def test_a_multiple_choice_shows_checkboxes(self, make_app):
+        asked = question("Quais nuvens?", kind=FieldKind.CHECKBOX, options=("AWS", "Azure"))
+
+        page = html(make_app(questions=(asked,))(Request("GET", "/perguntas")))
+
+        assert '<input type="checkbox" value="AWS" class="many">' in page
+        assert 'class="many-answer"' in page and '<textarea name="answer"' not in page
+
+    def test_a_choice_without_known_options_asks_for_text(self, make_app):
+        asked = question("Nível de inglês?", kind=FieldKind.SELECT)
+
+        page = html(make_app(questions=(asked,))(Request("GET", "/perguntas")))
+
+        assert '<textarea name="answer"' in page and 'class="option"' not in page
 
 
 class TestProfile:

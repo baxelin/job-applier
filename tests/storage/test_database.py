@@ -31,6 +31,11 @@ CREATE TABLE job_applications (
     missing_terms TEXT NOT NULL, resume_path TEXT, apply_type TEXT, applicants INTEGER, posted_on TEXT,
     status TEXT NOT NULL, notes TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
 );
+CREATE TABLE unknown_questions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, question_key TEXT NOT NULL UNIQUE, question TEXT NOT NULL,
+    occurrences INTEGER NOT NULL, last_application_id INTEGER REFERENCES job_applications(id),
+    first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL
+);
 INSERT INTO job_applications (
     job_key, company, title, locale, focus, is_support_role, fit_percentage, matched_terms, missing_terms,
     apply_type, status, created_at, updated_at
@@ -52,7 +57,7 @@ class TestDatabase:
             version = connection.execute("PRAGMA user_version").fetchone()[0]
             tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
 
-        assert version == 6
+        assert version == 7
         assert {"job_applications", "unknown_questions", "scan_runs"} <= tables
 
     def test_migrates_a_version_1_database_keeping_its_data(self, tmp_path):

@@ -5,7 +5,7 @@ import pytest
 from job_applier.models.job_application import ApplicationStatus
 from job_applier.reporting.daily_report_text import DailyReportText
 from job_applier.reporting.daily_summary import DailySummaryBuilder
-from tests.factories import tracker_for
+from tests.factories import text_field, tracker_for
 from tests.storage.conftest import application
 
 DAY = date(2026, 11, 19)
@@ -67,8 +67,10 @@ class TestDailySummaryBuilder:
     def test_questions_answered_in_the_latest_attempt_are_not_listed(self, builder, applications, questions, tmp_path):
         job = save(applications, "1")
         tracker = tracker_for(tmp_path, now=lambda: YESTERDAY)
-        tracker.record_unknown_questions(job, ["Respondida depois por uma regra", "Ainda sem resposta"])
-        tracker_for(tmp_path, now=lambda: TODAY).record_unknown_questions(job, ["Ainda sem resposta"])
+        tracker.record_unknown_questions(
+            job, [text_field("Respondida depois por uma regra"), text_field("Ainda sem resposta")]
+        )
+        tracker_for(tmp_path, now=lambda: TODAY).record_unknown_questions(job, [text_field("Ainda sem resposta")])
 
         assert [question.question for question in builder.build(DAY).open_questions] == ["Ainda sem resposta"]
 

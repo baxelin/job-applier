@@ -3,12 +3,17 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
+from job_applier.models.form_field import FieldKind, FormField
 from job_applier.storage.application_repository import SqliteApplicationRepository
 from job_applier.storage.application_tracker import ApplicationTracker
 from job_applier.storage.database import Database
 from job_applier.storage.excel_report_writer import ExcelReportWriter
 from job_applier.storage.scan_run_repository import SqliteScanRunRepository
 from job_applier.storage.unknown_question_repository import SqliteUnknownQuestionRepository
+
+
+def text_field(question: str) -> FormField:
+    return FormField(kind=FieldKind.TEXT, question=question)
 
 
 def database_for(project_root: Path) -> Database:

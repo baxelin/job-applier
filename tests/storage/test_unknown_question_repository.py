@@ -1,5 +1,6 @@
 from datetime import datetime
 
+from job_applier.models.form_field import FieldKind
 from tests.storage.conftest import application
 
 
@@ -28,3 +29,17 @@ class TestSqliteUnknownQuestionRepository:
         questions.register("Comum", None, datetime(2026, 10, 30))
 
         assert [question.question for question in questions.list_all()] == ["Comum", "Rara"]
+
+    def test_keeps_the_field_kind_and_options_of_the_last_time(self, questions):
+        questions.register("Nível de inglês?", None, datetime(2026, 10, 29), FieldKind.SELECT, ["Básico", "Avançado"])
+        questions.register("Nível de inglês?", None, datetime(2026, 10, 30), FieldKind.RADIO, ["Básico", "Fluente"])
+
+        [question] = questions.list_all()
+        assert (question.field_kind, question.options) == (FieldKind.RADIO, ("Básico", "Fluente"))
+        assert question.is_choice and not question.allows_many
+
+    def test_a_question_without_options_is_not_a_choice(self, questions):
+        questions.register("Por que nós?", None, datetime(2026, 10, 29))
+
+        [question] = questions.list_all()
+        assert (question.field_kind, question.options, question.is_choice) == (None, (), False)

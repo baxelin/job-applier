@@ -136,7 +136,7 @@ Abre `http://127.0.0.1:8765/` (só na própria máquina, nada fica acessível pe
 - **Painel:** candidaturas enviadas no dia, vagas novas e o que está esperando pela pessoa.
 - **Perfil:** o onboarding sem terminal. Um botão copia o texto da entrevista; o bloco que a IA entregar é colado num campo (com ou sem a cerca ```json) e importado, com os problemas listados em português.
 - **Rodar:** botões para entrar no LinkedIn, buscar e se candidatar (com o número máximo de vagas) e tentar de novo as vagas que travaram em pergunta. O andamento aparece ao vivo e o botão **Parar** encerra como um Ctrl+C: a execução fica registrada como interrompida e o Firefox fecha. Roda um comando por vez.
-- **Perguntas pendentes:** as perguntas que travam vagas, com um campo para responder. A resposta entra no `respostas.json` e vale na próxima tentativa.
+- **Perguntas pendentes:** as perguntas que travam vagas. Quando o formulário tinha opções, elas aparecem como botões (ou caixas, se der para marcar várias); nas outras, um campo de texto. A resposta entra no `respostas.json` e vale na próxima tentativa.
 
 Fechar a janela do terminal do painel também para o comando em andamento.
 

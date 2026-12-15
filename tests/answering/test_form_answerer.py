@@ -1,6 +1,7 @@
 import pytest
 
 from job_applier.answering.form_answerer import FormAnswerer
+from job_applier.answering.question_key import QuestionKey
 from job_applier.matching.location_policy import LocationPolicy
 from job_applier.models.answer_book import AnswerBook
 from job_applier.models.form_field import FieldKind, FieldOption, FormField
@@ -308,6 +309,9 @@ class TestDirectAnswers:
             {"id": "anos-fde", "patterns": ["quantos anos de experiencia possui como forward deployed engineer"],
              "answer": {"pt": "0"}},
             {"id": "salario-usd", "patterns": ["qual sua pretensão salarial em dólares por mês"], "answer": {"pt": "1500"}},
+            {"id": "cnh", "patterns": [QuestionKey.readable("Você possui CNH categoria B?")], "answer": {"pt": "Yes"}},
+            {"id": "ats", "patterns": [QuestionKey.readable("Quais ferramentas de ATS você já usou?")],
+             "answer": {"pt": "Gupy, Workday"}},
         ]
         book = AnswerBook.model_validate({**answer_book.model_dump(), "answers": answers})
         return FormAnswerer(book, Resume.model_validate(resume_data), Glossary.model_validate(glossary_data))
@@ -321,6 +325,18 @@ class TestDirectAnswers:
         field = text_field("Qual sua pretensão salarial em dólares por mês?", kind=FieldKind.NUMBER)
 
         assert direct_answerer.answer(field, application()).text == "1500"
+
+    def test_the_option_clicked_on_the_questions_page_is_chosen(self, direct_answerer):
+        field = choice_field("Você possui CNH categoria B?", "Yes", "No")
+
+        assert [option.label for option in direct_answerer.answer(field, application()).options] == ["Yes"]
+
+    def test_the_options_checked_on_the_questions_page_are_all_chosen(self, direct_answerer):
+        field = choice_field("Quais ferramentas de ATS você já usou?", "Gupy", "Kenoby", "Workday", kind=FieldKind.CHECKBOX)
+
+        answer = direct_answerer.answer(field, application())
+
+        assert [option.label for option in answer.options] == ["Gupy", "Workday"]
 
     def test_only_when_the_pattern_is_the_whole_question(self, direct_answerer):
         field = text_field("Quantos anos de experiência com Python?")

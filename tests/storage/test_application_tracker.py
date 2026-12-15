@@ -3,13 +3,15 @@ from datetime import date, datetime
 import pytest
 from openpyxl import load_workbook
 
+from job_applier.models.form_field import FieldKind, FieldOption, FormField
 from job_applier.models.job_application import ApplicationStatus
 from job_applier.models.job_description import JobDescription
 from job_applier.models.job_posting import ApplyType, JobPosting
 from job_applier.resume.resume_archive import ResumeArchive
 from job_applier.resume.resume_generator import ResumeGenerator
 from job_applier.storage.application_repository import SqliteApplicationRepository
-from tests.factories import database_for, tracker_for
+from job_applier.storage.unknown_question_repository import SqliteUnknownQuestionRepository
+from tests.factories import database_for, text_field, tracker_for
 
 JOB = JobDescription(
     company="Empresa X",
@@ -95,7 +97,7 @@ class TestApplicationTracker:
         app_tracker = tracker(tmp_path)
         recorded = app_tracker.record(generator.generate(JOB), POSTING)
 
-        app_tracker.record_unknown_questions(recorded, ["Primeira?", "Segunda?"])
+        app_tracker.record_unknown_questions(recorded, [text_field("Primeira?"), text_field("Segunda?")])
         app_tracker.refresh_report()
 
         saved = SqliteApplicationRepository(database_for(tmp_path)).list_all()[0]
@@ -105,6 +107,18 @@ class TestApplicationTracker:
         assert workbook["Vagas"]["E2"].value == "Pendente – pergunta sem resposta"
         assert {row[0].value for row in workbook["Perguntas"].iter_rows(min_row=2)} == {"Primeira?", "Segunda?"}
         assert workbook["Perguntas"]["C2"].value == "Empresa X - Desenvolvedor Python Júnior"
+
+    def test_unknown_questions_keep_the_field_kind_and_options(self, generator, tmp_path):
+        app_tracker = tracker(tmp_path)
+        recorded = app_tracker.record(generator.generate(JOB), POSTING)
+        options = (FieldOption(label="Yes", control="y"), FieldOption(label="No", control="n"))
+
+        app_tracker.record_unknown_questions(
+            recorded, [FormField(kind=FieldKind.RADIO, question="Tem CNH?", options=options)]
+        )
+
+        [question] = SqliteUnknownQuestionRepository(database_for(tmp_path)).list_all()
+        assert (question.field_kind, question.options) == (FieldKind.RADIO, ("Yes", "No"))
 
     def test_unavailable_job_is_skipped_with_the_reason(self, generator, tmp_path):
         app_tracker = tracker(tmp_path)

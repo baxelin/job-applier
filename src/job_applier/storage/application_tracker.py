@@ -2,6 +2,7 @@ from collections.abc import Callable, Sequence
 from datetime import datetime
 from pathlib import Path
 
+from job_applier.models.form_field import FormField
 from job_applier.models.job_application import ApplicationStatus, JobApplication
 from job_applier.models.job_posting import ApplyType, JobPosting
 from job_applier.resume.resume_generator import GeneratedResume, JobEvaluation
@@ -46,19 +47,20 @@ class ApplicationTracker:
     def record_rehearsal_ready(self, application: JobApplication, notes: str) -> None:
         self._update_status(application, ApplicationStatus.REHEARSED, notes)
 
-    def record_unknown_questions(self, application: JobApplication, questions: Sequence[str]) -> None:
+    def record_unknown_questions(self, application: JobApplication, fields: Sequence[FormField]) -> None:
         """Guarda as perguntas para o usuário responder e deixa a vaga pendente até lá.
 
         Perguntas e vaga levam o mesmo instante: assim o resumo do dia sabe quais perguntas são da última
         tentativa (as de tentativas anteriores podem já ter sido respondidas por regras novas).
         """
         moment = self._moment()
-        for question in questions:
-            self._questions.register(question, application.id, moment)
+        for field in fields:
+            options = [option.label for option in field.options]
+            self._questions.register(field.question, application.id, moment, field.kind, options)
         self._applications.update_status(
             application.job_key,
             ApplicationStatus.UNKNOWN_QUESTION_PENDING,
-            f"Sem resposta para: {' | '.join(questions)}",
+            f"Sem resposta para: {' | '.join(field.question for field in fields)}",
             moment,
         )
 

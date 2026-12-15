@@ -4,6 +4,7 @@ from datetime import date, datetime
 import pytest
 
 from job_applier.config.json_model_loader import DataFileNotFoundError
+from job_applier.models.form_field import FieldKind
 from job_applier.models.job_application import UnknownQuestion
 from job_applier.reporting.daily_summary import DailySummary
 from job_applier.onboarding.resume_builder import ProfileError
@@ -14,11 +15,13 @@ from job_applier.web.web_app import WebApp
 TODAY = date(2026, 12, 15)
 
 
-def question(text: str, company: str = "Empresa X") -> UnknownQuestion:
+def question(
+    text: str, company: str = "Empresa X", kind: FieldKind | None = None, options: tuple[str, ...] = ()
+) -> UnknownQuestion:
     moment = datetime(2026, 12, 15, 10)
     return UnknownQuestion(
         question=text, occurrences=2, last_company=company, last_title="Analista de RH", first_seen_at=moment,
-        last_seen_at=moment,
+        last_seen_at=moment, field_kind=kind, options=options,
     )
 
 

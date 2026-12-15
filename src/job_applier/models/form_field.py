@@ -13,6 +13,11 @@ class FieldKind(StrEnum):
     CHECKBOX = "caixa_de_selecao"
     TYPEAHEAD = "busca_com_sugestoes"
 
+    @classmethod
+    def choices(cls) -> frozenset["FieldKind"]:
+        """Campos em que a resposta é escolhida entre opções fixas."""
+        return frozenset({cls.SELECT, cls.RADIO, cls.CHECKBOX})
+
 
 class FieldOption(StrictModel):
     """Opção de um campo de escolha; control é o value do <option> ou o id do input."""

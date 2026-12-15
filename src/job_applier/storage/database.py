@@ -109,6 +109,11 @@ class Database:
         """
         ALTER TABLE job_applications RENAME COLUMN is_support_role TO is_unwanted_role;
         """,
+        # 7: tipo do campo e opções da pergunta desconhecida (a interface mostra as opções para escolher)
+        """
+        ALTER TABLE unknown_questions ADD COLUMN field_kind TEXT;
+        ALTER TABLE unknown_questions ADD COLUMN options TEXT NOT NULL DEFAULT '[]';
+        """,
     )
 
     def __init__(self, path: Path) -> None:

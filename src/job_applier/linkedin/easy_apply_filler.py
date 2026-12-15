@@ -21,8 +21,12 @@ class FillStatus(Enum):
 @dataclass(frozen=True)
 class FillOutcome:
     status: FillStatus
-    questions: tuple[str, ...] = ()
+    unknown_fields: tuple[FormField, ...] = ()
     detail: str | None = None
+
+    @property
+    def questions(self) -> tuple[str, ...]:
+        return tuple(field.question for field in self.unknown_fields)
 
 
 class _StopFilling(Exception):
@@ -115,8 +119,7 @@ class EasyApplyFiller:
         for field in unknown:
             evidence.record_unknown(field)
         form.save_screenshot(evidence.screenshot_path(screen))
-        questions = tuple(field.question for field in unknown)
-        raise _StopFilling(FillOutcome(FillStatus.UNKNOWN_QUESTIONS, questions=questions))
+        raise _StopFilling(FillOutcome(FillStatus.UNKNOWN_QUESTIONS, unknown_fields=tuple(unknown)))
 
     def _upload_resume(
         self, form: ApplicationForm, step: EasyApplyStep, resume: ResumeUploadFile, evidence: RehearsalEvidence

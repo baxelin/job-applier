@@ -21,6 +21,7 @@ class WebApp:
     que travam vagas."""
 
     TEMPLATES_DIR = Path(__file__).parent / "templates"
+    OPTION_TRANSLATIONS = {"Yes": "Sim", "No": "Não"}
 
     def __init__(
         self,
@@ -40,6 +41,7 @@ class WebApp:
         self._templates = Environment(
             loader=FileSystemLoader(self.TEMPLATES_DIR), autoescape=select_autoescape(["html"])
         )
+        self._templates.filters["option_label"] = self._option_label
         self._router = Router()
         self._router.get("/", self._dashboard)
         self._router.get("/perguntas", self._questions)
@@ -150,6 +152,11 @@ class WebApp:
             return {"ok": True, "text": self._base_data_loader.load().describe()}
         except DataFileError as error:
             return {"ok": False, "text": str(error)}
+
+    @classmethod
+    def _option_label(cls, option: str) -> str:
+        """Texto do botão: Sim/Não no lugar de Yes/No, que aparecem até em formulários em português."""
+        return cls.OPTION_TRANSLATIONS.get(option, option)
 
     def _page(self, name: str, **context: object) -> Response:
         return Response.html(self._templates.get_template(name).render(**context))

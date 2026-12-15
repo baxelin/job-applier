@@ -4,6 +4,7 @@ from enum import StrEnum
 from pydantic import Field
 
 from job_applier.models.base import NonEmptyText, StrictModel
+from job_applier.models.form_field import FieldKind
 
 
 class ApplicationStatus(StrEnum):
@@ -56,6 +57,17 @@ class UnknownQuestion(StrictModel):
     last_job_updated_at: datetime | None = None
     first_seen_at: datetime
     last_seen_at: datetime
+    field_kind: FieldKind | None = None
+    options: tuple[str, ...] = ()
+
+    @property
+    def is_choice(self) -> bool:
+        """Campo de escolha com as opções conhecidas: a resposta é uma (ou, na caixa de seleção, várias) delas."""
+        return self.field_kind in FieldKind.choices() and bool(self.options)
+
+    @property
+    def allows_many(self) -> bool:
+        return self.field_kind is FieldKind.CHECKBOX
 
     @property
     def blocks_a_job(self) -> bool:
