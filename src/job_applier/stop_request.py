@@ -42,5 +42,15 @@ class StopRequestWatcher:
         while not self._done.wait(self._poll_seconds):
             if self._flag.exists():
                 self._flag.unlink(missing_ok=True)
-                signal.raise_signal(signal.SIGINT)
+                self._interrupt_main_thread()
                 return
+
+    @staticmethod
+    def _interrupt_main_thread() -> None:
+        """No Linux o sinal vai para a thread principal, a única que o Python acorda no meio de uma espera
+        (raise_signal entregaria à própria vigia). O Windows não tem pthread_kill, mas lá o raise_signal já
+        acorda a thread principal."""
+        if hasattr(signal, "pthread_kill"):
+            signal.pthread_kill(threading.main_thread().ident, signal.SIGINT)
+        else:
+            signal.raise_signal(signal.SIGINT)
