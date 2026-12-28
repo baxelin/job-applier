@@ -16,3 +16,7 @@ data
 .env
 *.env
 *.pdf
+
+# .exe gerado localmente (PyInstaller)
+build/
+dist/
