@@ -22,6 +22,7 @@ class TestDashboard:
 
         assert "Painel de 15/12/2026" in page
         assert "Dados base válidos" in page
+        assert "Pasta dos dados: " in page and "jhenyfer" in page
         assert "1 prontas para enviar" in page
 
     def test_points_to_the_onboarding_when_there_is_no_profile(self, make_app):

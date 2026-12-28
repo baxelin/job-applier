@@ -30,8 +30,10 @@ class WebApp:
         answer_editor: AnswerBookEditor,
         runner: CommandRunner,
         onboarding: Onboarding,
+        data_folder: Path,
         today: Callable[[], date] = date.today,
     ) -> None:
+        self._data_folder = data_folder
         self._base_data_loader = base_data_loader
         self._runner = runner
         self._onboarding = onboarding
@@ -149,9 +151,10 @@ class WebApp:
 
     def _profile_status(self) -> dict[str, str | bool]:
         try:
-            return {"ok": True, "text": self._base_data_loader.load().describe()}
+            status = {"ok": True, "text": self._base_data_loader.load().describe()}
         except DataFileError as error:
-            return {"ok": False, "text": str(error)}
+            status = {"ok": False, "text": str(error)}
+        return {**status, "folder": str(self._data_folder.resolve())}
 
     @classmethod
     def _option_label(cls, option: str) -> str:

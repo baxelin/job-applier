@@ -110,6 +110,24 @@ Todos os comandos funcionam assim, trocando `docker compose run --rm --service-p
 - O login do LinkedIn fica salvo na pasta `profile/`, separado do login do Docker.
 - O WeasyPrint não roda no Windows (faltam as bibliotecas do Pango). O PDF do CV é impresso pelo Microsoft Edge ou pelo Google Chrome instalado; sem nenhum dos dois, rode `.venv\Scripts\python -m playwright install chromium`. O resultado é o mesmo layout, com a fonte Lato.
 
+### Programa para Windows (.exe)
+
+Para quem não programa: cada versão publicada em **Releases** traz o `job-applier-windows.zip`, com o programa, o Python e o Firefox dentro (nada para instalar).
+
+1. Baixe o `.zip`, extraia a pasta e dê dois cliques em `job-applier.exe`. Na primeira vez, o Windows pode avisar que o programa não é reconhecido: **Mais informações → Executar assim mesmo**.
+2. Abre uma janela preta (deixe aberta enquanto usar) e o painel no navegador.
+3. Os dados ficam em **Documentos\job-applier**, fora da pasta do programa: trocar de versão não apaga nada. O painel mostra o caminho exato. Uma configuração pronta (`config/` com `termos.json` e `config.json`) é copiada para essa pasta antes da entrevista.
+
+O `.exe` é gerado pelo GitHub Actions num runner Windows (`.github/workflows/release.yml`) a cada tag `v*`, e conferido antes de publicar (abre o Firefox embutido e valida os dados de exemplo). Para gerar localmente:
+
+```bat
+pip install ".[build]"
+set PLAYWRIGHT_BROWSERS_PATH=0
+playwright install firefox
+cd packaging
+pyinstaller --noconfirm job-applier.spec
+```
+
 ### Montar o perfil com uma entrevista (onboarding)
 
 Em vez de preencher `cv_base.json` e `respostas.json` à mão, a pessoa responde uma entrevista numa IA de chat (ChatGPT, Claude ou Gemini). O currículo nunca é colado: tudo vem das respostas.

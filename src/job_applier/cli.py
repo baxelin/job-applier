@@ -202,7 +202,9 @@ class CommandLine:
         runner = CommandRunner(ProgramLauncher(self._project_root), self.stop_request_path(self._project_root))
         answers = AnswerBookEditor(self._paths().answer_book)
         onboarding = Onboarding(self._paths().glossary, ProfileImporter(self._paths()))
-        app = WebApp(self._base_data_loader(), self._summary_builder(), answers, runner, onboarding)
+        app = WebApp(
+            self._base_data_loader(), self._summary_builder(), answers, runner, onboarding, self._project_root
+        )
         return WebCommand(LocalWebServer(app, port), on_close=runner.shutdown)
 
     def _daily_report_command(self) -> DailyReportCommand:

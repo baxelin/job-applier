@@ -1,5 +1,6 @@
 import json
 from datetime import date, datetime
+from pathlib import Path
 
 import pytest
 
@@ -107,7 +108,7 @@ def make_app(answers_path, example_base_data, runner, onboarding):
     def make(questions=(), base_data=example_base_data) -> WebApp:
         return WebApp(
             FakeBaseDataLoader(base_data), FakeSummaryBuilder(questions), AnswerBookEditor(answers_path), runner,
-            onboarding, today=lambda: TODAY,
+            onboarding, Path("D:/dados/jhenyfer"), today=lambda: TODAY,
         )
 
     return make

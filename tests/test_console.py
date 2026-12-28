@@ -14,6 +14,15 @@ class TestConsole:
 
         assert buffer.getvalue().decode("utf-8") == "⚠ Área recusada"
 
+    def test_each_line_goes_out_right_away(self):
+        buffer = io.BytesIO()
+        stream = io.TextIOWrapper(buffer, encoding="cp1252")
+
+        Console.use_utf8([stream])
+        stream.write("Vaga 1 de 5\n")
+
+        assert buffer.getvalue().rstrip() == b"Vaga 1 de 5"
+
     def test_ignores_streams_that_cannot_be_reconfigured(self):
         stream = io.StringIO()
 

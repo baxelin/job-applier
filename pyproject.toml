@@ -21,6 +21,9 @@ dependencies = [
 dev = [
     "pytest==9.2.0",
 ]
+build = [
+    "pyinstaller==6.22.3",
+]
 
 [project.scripts]
 job-applier = "job_applier.__main__:main"

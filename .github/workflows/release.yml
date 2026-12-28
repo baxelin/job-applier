@@ -1,0 +1,62 @@
+name: Release
+
+# Gera o job-applier.exe (Windows, sem precisar de Python) e publica no Releases.
+# Tag v* = nova versão publicada; execução manual = só o .zip como artefato, para testar.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    name: Gerar o .exe
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Instalar o programa e o PyInstaller
+        run: pip install ".[build]"
+
+      - name: Instalar o Firefox dentro do pacote
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: "0"
+        run: playwright install firefox
+
+      - name: Gerar o .exe
+        working-directory: packaging
+        run: pyinstaller --noconfirm --distpath ../dist --workpath ../build job-applier.spec
+
+      - name: Conferir o .exe (Firefox embutido e dados de exemplo)
+        shell: pwsh
+        run: |
+          $pasta = Join-Path $env:RUNNER_TEMP "conferencia"
+          New-Item -ItemType Directory -Force "$pasta/personal", "$pasta/config" | Out-Null
+          Copy-Item personal/cv_base.example.json "$pasta/personal/cv_base.json"
+          Copy-Item personal/respostas.example.json "$pasta/personal/respostas.json"
+          Copy-Item config/termos.json, config/config.json "$pasta/config/"
+          dist/job-applier/job-applier.exe --pasta $pasta validar
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Compactar
+        shell: pwsh
+        run: Compress-Archive -Path dist/job-applier -DestinationPath job-applier-windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: job-applier-windows
+          path: job-applier-windows.zip
+
+      - name: Publicar no Releases
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create ${{ github.ref_name }} job-applier-windows.zip --title "job-applier ${{ github.ref_name }}" --generate-notes
