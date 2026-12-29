@@ -8,6 +8,10 @@ from job_applier.linkedin.easy_apply_rehearsal import EasyApplyRehearsal
 from job_applier.linkedin.easy_apply_submission import EasyApplySubmission
 from job_applier.linkedin.job_scanner import JobScanner
 from job_applier.linkedin.search_and_apply import SearchAndApply
+from job_applier.run_activity import BrowserUse
+from job_applier.runtime_environment import RuntimeEnvironment
+from job_applier.storage.database import Database
+from job_applier.storage.scan_run_repository import SqliteScanRunRepository
 from job_applier.stop_request import StopRequestWatcher
 from tests.conftest import PROJECT_ROOT
 
@@ -27,6 +31,36 @@ class TestCommandLine:
 
         assert isinstance(command_line._stop_watcher("buscar-e-aplicar"), StopRequestWatcher)
         assert not isinstance(command_line._stop_watcher("painel"), StopRequestWatcher)
+
+    @pytest.mark.parametrize("command", sorted(CommandLine.STOPPABLE_COMMANDS))
+    def test_a_browser_command_is_refused_while_another_runs_in_the_folder(
+        self, tmp_path, monkeypatch, capsys, command
+    ):
+        monkeypatch.setattr(CommandLine, "_run_command", lambda self, parsed: pytest.fail("não podia começar"))
+        stop_request = CommandLine.stop_request_path(tmp_path)
+
+        with self._browser_use(tmp_path).exclusive():
+            stop_request.touch()
+            exit_code = CommandLine(project_root=tmp_path).run([command])
+
+        assert exit_code == 1
+        assert "Já tem um comando rodando" in capsys.readouterr().err
+        assert stop_request.exists(), "o pedido de parada é da outra execução"
+        assert SqliteScanRunRepository(Database(tmp_path / "data" / "job_applier.db")).list_running() == []
+
+    def test_other_commands_and_other_folders_are_not_blocked(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(CommandLine, "_run_command", lambda self, parsed: 0)
+        other = tmp_path / "outra"
+        other.mkdir()
+
+        with self._browser_use(tmp_path).exclusive():
+            assert CommandLine(project_root=tmp_path).run(["planilha"]) == 0
+            assert CommandLine(project_root=tmp_path).run(["painel"]) == 0
+            assert CommandLine(project_root=other).run(["buscar"]) == 0
+
+    @staticmethod
+    def _browser_use(root) -> BrowserUse:
+        return BrowserUse(root / "data" / "execucoes", RuntimeEnvironment().name)
 
     def test_cv_command_requires_at_least_one_job(self):
         with pytest.raises(SystemExit):

@@ -100,6 +100,17 @@ class TestCommandRunner:
         finally:
             runner.shutdown(grace_seconds=10)
 
+    def test_a_command_running_outside_the_panel_is_respected(self, tmp_path):
+        """A busca aberta no terminal não pode perder o pedido de parada nem ser parada por esta página."""
+        stop_request, launcher = tmp_path / "parar.pedido", ScriptLauncher(ECHO)
+        stop_request.touch()
+        runner = CommandRunner(launcher, stop_request, browser_in_use=lambda: True)
+
+        with pytest.raises(RunnerError, match="Já tem um comando rodando"):
+            runner.start("buscar")
+
+        assert launcher.calls == [] and stop_request.exists() and runner.progress().label is None
+
     def test_stop_interrupts_the_command_through_the_request_file(self, tmp_path):
         stop_request = tmp_path / "parar.pedido"
         runner = CommandRunner(ScriptLauncher(WAIT_FOR_STOP, str(stop_request)), stop_request)

@@ -181,7 +181,8 @@ Edite `config\config.json` com o Bloco de Notas. As mudanças valem na próxima 
 
 | O que acontece | O que fazer |
 | --- | --- |
-| O painel não abriu | Com a janela preta aberta, acesse <http://127.0.0.1:8765/> no navegador |
+| O painel não abriu | Com a janela preta aberta, acesse no navegador o endereço que aparece nela (normalmente <http://127.0.0.1:8765/>) |
+| "Já tem um comando rodando nesta pasta" | Uma busca, um envio ou o login já está aberto em outra janela ou no painel. Espere terminar ou pare por lá |
 | "Arquivo não encontrado: ...termos.json" | A pasta `config` não está em **Documentos\job-applier**. Refaça o [passo 2](#2-coloque-a-configuração-inicial) |
 | "Arquivo não encontrado: ...cv_base.json" | Falta montar o perfil. Faça o [passo 3](#3-monte-o-seu-perfil) |
 | "Textos sem inglês" ao importar o perfil | Falta `"job_languages": ["pt"]` dentro de `filters`, no `config.json` |
@@ -257,7 +258,7 @@ Prefixo no Docker: `docker compose run --rm --service-ports app python -m job_ap
 | `relatorio [--data AAAA-MM-DD]` | Mostra o resumo do dia |
 | `entrevista` | Grava o texto da entrevista em `entrevista.txt` |
 | `importar perfil.json` | Importa o perfil entregue pela IA |
-| `painel [--porta 8765]` | Abre o painel no navegador, só nesta máquina (use sem Docker) |
+| `painel [--porta 8765]` | Abre o painel no navegador, só nesta máquina (use sem Docker). Se a pasta já tem um aberto, só mostra a página dele |
 | `regressao gravar\|comparar [nome]` | Grava ou compara a foto dos currículos e respostas |
 
 Para usar outra pasta de dados, com `personal/`, `config/`, `data/` e `profile/` próprios, passe `--pasta` antes do comando:

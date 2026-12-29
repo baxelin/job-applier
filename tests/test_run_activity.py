@@ -3,13 +3,22 @@ import sys
 
 import pytest
 
-from job_applier.run_activity import RunActivity
+from job_applier.run_activity import BrowserInUseError, BrowserUse, ProcessLock, RunActivity
 
 HOLD = """
 import sys, time
 from pathlib import Path
 from job_applier.run_activity import RunActivity
 with RunActivity(Path(sys.argv[1]), "windows").running(7):
+    print("rodando", flush=True)
+    time.sleep(60)
+"""
+
+HOLD_BROWSER = """
+import sys, time
+from pathlib import Path
+from job_applier.run_activity import BrowserUse
+with BrowserUse(Path(sys.argv[1]), "computador").exclusive():
     print("rodando", flush=True)
     time.sleep(60)
 """
@@ -59,4 +68,51 @@ class TestRunActivity:
         blocked.write_text("um arquivo no lugar da pasta", encoding="utf-8")
 
         with RunActivity(blocked, "windows").running(7):
+            pass
+
+
+class TestProcessLock:
+    def test_insists_for_a_moment_before_giving_up(self, tmp_path, monkeypatch):
+        """O Windows demora alguns milissegundos para soltar a trava de um processo morto."""
+        holder, waiting = ProcessLock(tmp_path / "a.lock"), ProcessLock(tmp_path / "a.lock")
+        assert holder.acquire()
+        monkeypatch.setattr("job_applier.run_activity.time.sleep", lambda seconds: holder.release())
+
+        assert waiting.acquire_patiently()
+        waiting.release()
+
+
+class TestBrowserUse:
+    def test_only_one_command_uses_the_browser_of_a_folder(self, tmp_path):
+        first, second = BrowserUse(tmp_path / "execucoes", "computador"), BrowserUse(tmp_path / "execucoes", "computador")
+
+        assert not second.is_busy()
+        with first.exclusive():
+            assert second.is_busy()
+            with pytest.raises(BrowserInUseError, match="Já tem um comando rodando"), second.exclusive():
+                pytest.fail("não podia começar")
+
+        assert not second.is_busy()
+        with second.exclusive():
+            pass
+
+    def test_different_folders_run_at_the_same_time(self, tmp_path):
+        with BrowserUse(tmp_path / "lucas", "computador").exclusive():
+            with BrowserUse(tmp_path / "jhenyfer", "computador").exclusive():
+                pass
+
+    def test_a_command_killed_by_force_does_not_block_the_next_one(self, tmp_path):
+        browser = BrowserUse(tmp_path, "computador")
+        process = subprocess.Popen(
+            [sys.executable, "-c", HOLD_BROWSER, str(tmp_path)], stdout=subprocess.PIPE, text=True
+        )
+        try:
+            assert process.stdout.readline().strip() == "rodando"
+            assert browser.is_busy()
+        finally:
+            process.kill()
+            process.wait()
+            process.stdout.close()
+
+        with browser.exclusive():
             pass

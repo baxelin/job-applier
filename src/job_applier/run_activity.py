@@ -1,6 +1,7 @@
 import contextlib
 import logging
 import os
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -10,14 +11,27 @@ logger = logging.getLogger(__name__)
 
 
 class ProcessLock:
-    """Trava de arquivo do sistema operacional: some sozinha quando o processo acaba, mesmo encerrado à força."""
+    """Trava de arquivo do sistema operacional: some sozinha quando o processo acaba, mesmo encerrado à força.
+
+    O Windows pode levar alguns milissegundos para soltar a trava de um processo morto: `acquire_patiently` insiste
+    por esse tempo, para que uma sobra não pareça um programa aberto.
+    """
+
+    _PATIENCE_SECONDS = 1.0
+    _RETRY_SECONDS = 0.05
 
     def __init__(self, path: Path) -> None:
         self._path = path
         self._file: IO[bytes] | None = None
 
+    @property
+    def is_held(self) -> bool:
+        """Se é este objeto que segura a trava (não diz nada sobre outros processos)."""
+        return self._file is not None
+
     def acquire(self) -> bool:
         """Tenta travar sem esperar; falso quando outro processo já segura a trava."""
+        self._path.parent.mkdir(parents=True, exist_ok=True)
         file = self._path.open("ab")
         try:
             self._lock(file)
@@ -25,6 +39,14 @@ class ProcessLock:
             file.close()
             return False
         self._file = file
+        return True
+
+    def acquire_patiently(self) -> bool:
+        deadline = time.monotonic() + self._PATIENCE_SECONDS
+        while not self.acquire():
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(self._RETRY_SECONDS)
         return True
 
     def release(self) -> None:
@@ -43,6 +65,45 @@ class ProcessLock:
             import fcntl
 
             fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+class BrowserInUseError(Exception):
+    """Outro comando já usa o navegador desta pasta."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "Já tem um comando rodando nesta pasta (uma busca, um envio ou o login), em outra janela ou no painel. "
+            "Espere terminar, ou pare por lá, e tente de novo."
+        )
+
+
+class BrowserUse:
+    """Só um comando por vez usa o navegador de uma pasta: o Firefox, o login e a fila de vagas são os mesmos.
+
+    O arquivo da trava fica na pasta depois do uso. Apagá-lo abriria uma brecha no Linux: quem já o tinha aberto
+    travaria o arquivo apagado enquanto outro travaria o novo. Sozinho, ele não impede nada: o que vale é a trava,
+    que some com o processo. Como em RunActivity, o Docker e o Windows não enxergam a trava um do outro.
+    """
+
+    def __init__(self, folder: Path, environment: str) -> None:
+        self._path = folder / f"navegador.{environment}.lock"
+
+    @contextmanager
+    def exclusive(self) -> Iterator[None]:
+        lock = ProcessLock(self._path)
+        if not lock.acquire_patiently():
+            raise BrowserInUseError
+        try:
+            yield
+        finally:
+            lock.release()
+
+    def is_busy(self) -> bool:
+        lock = ProcessLock(self._path)
+        if not lock.acquire_patiently():
+            return True
+        lock.release()
+        return False
 
 
 class RunActivity:
@@ -64,7 +125,6 @@ class RunActivity:
         path = self._path(run_id)
         lock = ProcessLock(path)
         try:
-            self._folder.mkdir(parents=True, exist_ok=True)
             lock.acquire()
         except OSError as error:
             logger.warning("Não consegui marcar a execução como ativa: %s", error)

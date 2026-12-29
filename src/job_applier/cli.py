@@ -36,7 +36,7 @@ from job_applier.reporting.daily_summary import DailySummaryBuilder
 from job_applier.resume.resume_archive import ResumeArchive
 from job_applier.resume.resume_generator import ResumeGenerator
 from job_applier.resume.resume_upload_file import ResumeUploadFileLoader
-from job_applier.run_activity import RunActivity
+from job_applier.run_activity import BrowserInUseError, BrowserUse, RunActivity
 from job_applier.runtime_environment import RuntimeEnvironment
 from job_applier.storage.application_repository import SqliteApplicationRepository
 from job_applier.storage.application_tracker import ApplicationTracker
@@ -50,6 +50,7 @@ from job_applier.stop_request import StopRequestWatcher
 from job_applier.termination import TerminationRequested, TerminationSignal
 from job_applier.web.answer_book_editor import AnswerBookEditor
 from job_applier.web.command_runner import CommandRunner, ProgramLauncher
+from job_applier.web.open_panel import OpenPanel
 from job_applier.web.server import LocalWebServer
 from job_applier.web.web_app import WebApp
 
@@ -67,6 +68,7 @@ class CommandLine:
     def __init__(self, project_root: Path | None = None) -> None:
         self._project_root = project_root or Path.cwd()
         self._data_dir = self._project_root / "data"
+        self._activity_dir = self._data_dir / "execucoes"
         self._database = Database(self._data_dir / "job_applier.db")
         self._log = ExecutionLog(self._data_dir / "logs")
 
@@ -82,13 +84,23 @@ class CommandLine:
     def _execute(self, parsed: argparse.Namespace) -> int:
         self._log.configure()
         try:
-            with TerminationSignal(), self._stop_watcher(parsed.command):
+            with TerminationSignal(), self._browser_use(parsed.command), self._stop_watcher(parsed.command):
                 return self._run_command(parsed)
+        except BrowserInUseError as error:
+            print(error, file=sys.stderr)
+            return 1
         except (KeyboardInterrupt, TerminationRequested):
             print("Execução interrompida.")
             return self.INTERRUPTED
         finally:
             self._log.close()
+
+    def _browser_use(self, command: str | None) -> AbstractContextManager[object]:
+        """Vem antes do vigia da parada: o comando recusado não pode apagar o pedido feito para o outro."""
+        return self._browser_lock().exclusive() if command in self.STOPPABLE_COMMANDS else nullcontext()
+
+    def _browser_lock(self) -> BrowserUse:
+        return BrowserUse(self._activity_dir, RuntimeEnvironment().name)
 
     def _stop_watcher(self, command: str | None) -> AbstractContextManager[object]:
         """Só os comandos que abrem o navegador atendem ao botão Parar da interface (o painel não pode se parar)."""
@@ -191,7 +203,12 @@ class CommandLine:
         )
         profile_import.add_argument("profile", type=Path, metavar="perfil.json", help="Arquivo entregue pela IA.")
         web = commands.add_parser("painel", help="Abre a interface no navegador (painel e perguntas pendentes).")
-        web.add_argument("--porta", dest="port", type=int, default=8765, help="Porta local (padrão: 8765).")
+        web.add_argument(
+            "--porta",
+            dest="port",
+            type=int,
+            help=f"Porta local (padrão: {LocalWebServer.DEFAULT_PORT} ou, se estiver ocupada, uma livre).",
+        )
         return parser
 
     def _then_report(self, exit_code: int) -> int:
@@ -200,14 +217,22 @@ class CommandLine:
         self._daily_report_command().run()
         return exit_code
 
-    def _web_command(self, port: int) -> WebCommand:
-        runner = CommandRunner(ProgramLauncher(self._project_root), self.stop_request_path(self._project_root))
+    def _web_command(self, port: int | None) -> WebCommand:
+        runner = CommandRunner(
+            ProgramLauncher(self._project_root),
+            self.stop_request_path(self._project_root),
+            browser_in_use=self._browser_lock().is_busy,
+        )
         answers = AnswerBookEditor(self._paths().answer_book, self._base_data_loader())
         onboarding = Onboarding(self._paths().glossary, ProfileImporter(self._paths()))
         app = WebApp(
             self._base_data_loader(), self._summary_builder(), answers, runner, onboarding, self._project_root
         )
-        return WebCommand(LocalWebServer(app, port), on_close=runner.shutdown)
+        return WebCommand(
+            lambda: LocalWebServer.on_available_port(app, port),
+            OpenPanel(self._activity_dir, RuntimeEnvironment().name),
+            on_close=runner.shutdown,
+        )
 
     def _daily_report_command(self) -> DailyReportCommand:
         return DailyReportCommand(self._summary_builder())
@@ -341,7 +366,7 @@ class CommandLine:
             factory,
             SqliteScanRunRepository(self._database),
             tracker,
-            RunActivity(self._data_dir / "execucoes", RuntimeEnvironment().name),
+            RunActivity(self._activity_dir, RuntimeEnvironment().name),
         )
 
     def _browser(self) -> LinkedInBrowser:

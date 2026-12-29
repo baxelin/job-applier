@@ -1,6 +1,9 @@
 import logging
+import os
+import socket
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Self
 from urllib.parse import parse_qsl, urlsplit
 
 from job_applier.web.http import Request, Response
@@ -28,25 +31,63 @@ class LocalOriginGuard:
         return True
 
 
+class ExclusivePortServer(ThreadingHTTPServer):
+    """Nunca divide a porta com outro programa.
+
+    O http.server liga SO_REUSEADDR. No Linux isso só permite reabrir a porta logo depois de fechar; no Windows
+    deixa dois servidores na mesma porta ao mesmo tempo, e os pedidos caem em qualquer um deles.
+    """
+
+    _ON_WINDOWS = os.name == "nt"
+    allow_reuse_address = not _ON_WINDOWS
+    allow_reuse_port = False
+
+    def server_bind(self) -> None:
+        if self._ON_WINDOWS:
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 class LocalWebServer:
     """Servidor HTTP da interface, só em 127.0.0.1 (nada fica acessível pela rede)."""
 
     HOST = "127.0.0.1"
+    DEFAULT_PORT = 8765
+    _ANY_FREE_PORT = 0
 
     def __init__(self, app: App, port: int) -> None:
-        self._server = ThreadingHTTPServer((self.HOST, port), BaseHTTPRequestHandler)
-        bound_port = self._server.server_address[1]
-        self._server.RequestHandlerClass = self._handler_class(app, LocalOriginGuard(bound_port))
+        self._server = ExclusivePortServer((self.HOST, port), BaseHTTPRequestHandler)
+        self._server.RequestHandlerClass = self._handler_class(app, LocalOriginGuard(self.port))
+
+    @classmethod
+    def on_available_port(cls, app: App, port: int | None = None) -> Self:
+        """Usa a porta pedida. Sem pedido, a padrão ou, se ela estiver ocupada (o painel de outra pasta ou outro
+        programa), qualquer uma livre."""
+        if port is not None:
+            return cls(app, port)
+        try:
+            return cls(app, cls.DEFAULT_PORT)
+        except OSError:
+            logger.info("A porta %d está ocupada por outro programa; usando outra.", cls.DEFAULT_PORT)
+            return cls(app, cls._ANY_FREE_PORT)
+
+    @property
+    def port(self) -> int:
+        return self._server.server_address[1]
 
     @property
     def url(self) -> str:
-        return f"http://{self.HOST}:{self._server.server_address[1]}/"
+        return f"http://{self.HOST}:{self.port}/"
 
     def serve_forever(self) -> None:
         self._server.serve_forever()
 
     def shutdown(self) -> None:
         self._server.shutdown()
+        self.close()
+
+    def close(self) -> None:
+        """Solta a porta de um servidor que não está atendendo."""
         self._server.server_close()
 
     @staticmethod

@@ -50,6 +50,25 @@ class TestLocalWebServer:
         assert status == 500 and "Erro inesperado" in body
 
 
+    def test_never_shares_the_port_with_another_server(self, server):
+        """No Windows, SO_REUSEADDR deixava dois servidores na mesma porta."""
+        with pytest.raises(OSError):
+            LocalWebServer(echo, port=server.port)
+
+    def test_uses_another_port_when_the_default_is_busy(self, server, monkeypatch):
+        monkeypatch.setattr(LocalWebServer, "DEFAULT_PORT", server.port)
+
+        other = LocalWebServer.on_available_port(echo)
+        other_port = other.port
+        other.close()
+
+        assert other_port != server.port and other.HOST == "127.0.0.1"
+
+    def test_a_port_chosen_by_the_user_is_never_changed(self, server):
+        with pytest.raises(OSError):
+            LocalWebServer.on_available_port(echo, server.port)
+
+
 class TestLocalOriginGuard:
     def test_accepts_only_the_local_host(self):
         guard = LocalOriginGuard(8765)

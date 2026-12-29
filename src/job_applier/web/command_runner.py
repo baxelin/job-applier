@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Protocol
 
+from job_applier.run_activity import BrowserInUseError
+
 
 @dataclass(frozen=True)
 class RunnableAction:
@@ -98,6 +100,9 @@ class CommandRunner:
 
     A saída fica guardada em memória para a página mostrar o andamento. O pedido de parada é um arquivo que o
     comando vigia: ele para como num Ctrl+C, registra a execução como interrompida e fecha o navegador.
+
+    Um comando aberto fora daqui, no terminal, também conta (`browser_in_use`). A conferência vem antes de apagar
+    o pedido de parada, que nesse caso é da outra execução.
     """
 
     ACTIONS = (
@@ -111,8 +116,11 @@ class CommandRunner:
     MAX_LINES = 5000
     MAX_JOBS_RANGE = range(1, 1001)
 
-    def __init__(self, launcher: Launcher, stop_request: Path) -> None:
+    def __init__(
+        self, launcher: Launcher, stop_request: Path, browser_in_use: Callable[[], bool] = lambda: False
+    ) -> None:
         self._launcher = launcher
+        self._browser_in_use = browser_in_use
         self._stop_request = stop_request
         self._lock = threading.Lock()
         self._process: RunningProcess | None = None
@@ -128,6 +136,8 @@ class CommandRunner:
         with self._lock:
             if self._is_running():
                 raise RunnerError(f"Já tem um comando rodando ({self._label}). Espere terminar ou aperte Parar.")
+            if self._browser_in_use():
+                raise RunnerError(str(BrowserInUseError()))
             self._stop_request.unlink(missing_ok=True)
             self._lines, self._dropped, self._stopping, self._label = [], 0, False, action.label
             self._process = self._launcher(action.command_line(max_jobs))
