@@ -86,6 +86,10 @@ class TestAnswerBookEditor:
         with pytest.raises(AnswerBookEditError, match="direto no LinkedIn"):
             editor_for(answers_path).add("Cidade?", "São Paulo", FieldKind.TYPEAHEAD)
 
+    def test_refuses_a_question_without_any_word(self, answers_path):
+        with pytest.raises(AnswerBookEditError, match="não foi salva"):
+            editor_for(answers_path).add("???", "Sim")
+
     def test_keeps_ids_unique(self, answers_path):
         editor = editor_for(answers_path)
         editor.add("Possui CNH?", "Sim")
