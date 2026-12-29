@@ -27,13 +27,19 @@ class FormAnswerer:
     caso a candidatura fica pendente. Nada é inventado: resposta null, pergunta de salário em vaga no
     exterior (a moeda ainda não foi definida) e campo de busca com sugestões ficam sempre sem resposta.
     Vaga em inglês localizada no Brasil recebe a pretensão em reais, como as vagas em português.
-    Pergunta de sim/não que exige anos ("Python, 5+ years?") compara a exigência com os anos do CV.
+    Pergunta de sim/não que exige anos ("Python, 5+ years?") compara a exigência com os anos do CV. Se o que ela
+    tem é um "Sim" pronto, que não sabe de anos, fica sem resposta.
     """
 
     _CHOICE_KINDS = frozenset({FieldKind.SELECT, FieldKind.RADIO, FieldKind.CHECKBOX})
     _YES_OR_NO_KINDS = frozenset({FieldKind.SELECT, FieldKind.RADIO})
     _YES = {Locale.PT: "Sim", Locale.EN: "Yes"}
     _NO = {Locale.PT: "Não", Locale.EN: "No"}
+    _YES_TEXTS = frozenset({"sim", "yes"})
+    _NOT_ABOUT_EXPERIENCE = re.compile(
+        r"\b(?:autoriz|authoriz|trabalhar n[oa]\b|work in\b|pcd\b|deficienc|disabilit|privac|protecao de dados"
+        r"|data protection|meus dados|personal data|declaro|confirmo|certify|confirm)"
+    )
     _EXPERIENCE_WORDS = re.compile(r"\b(?:experienc|vivencia)")
 
     def __init__(
@@ -77,7 +83,8 @@ class FormAnswerer:
     def _candidates(self, field: FormField, application: JobApplication) -> list[str]:
         """Respostas possíveis, primeiro no idioma da vaga; opções podem vir no outro idioma.
 
-        Uma resposta pronta (inclusive null) vence a regra geral de experiência. A resposta direta (padrão igual à
+        Uma resposta pronta (inclusive null) vence a regra geral de experiência, menos o "Sim" numa pergunta que
+        exige anos, que fica sem resposta. A resposta direta (padrão igual à
         pergunta inteira) vence também as regras de salário e de anos, que podem não ter resposta para ela.
         """
         question = field.question
@@ -92,7 +99,7 @@ class FormAnswerer:
             return [*self._required_years_answer(field, requirement, locale), *self._years_answer(question)]
         answer = self._best_answer(question)
         if answer is not None:
-            return self._ready_answer(answer, locale)
+            return [] if self._is_yes_ignoring_years(answer, field, requirement) else self._ready_answer(answer, locale)
         if requirement is not None:
             return self._required_years_answer(field, requirement, locale)
         if self._is_about_workplace(field):
@@ -103,6 +110,25 @@ class FormAnswerer:
         if answer.answer is None:
             return []
         return [answer.answer.in_locale(locale), answer.answer.in_locale(self._other(locale))]
+
+    def _is_yes_ignoring_years(self, answer: Answer, field: FormField, requirement: YearsRequirement | None) -> bool:
+        """Um "Sim" pronto sobre experiência ("banco de dados relacional") numa pergunta que também exige anos.
+
+        A pergunta pode exigir anos sem falar em experiência ("fez provas de conceito por mais de 3 anos?"): aí só
+        conta um mínimo claro. Autorização de trabalho, PcD, consentimento e declarações não dependem de anos.
+        """
+        if field.kind not in self._YES_OR_NO_KINDS or not self._is_yes(answer) or self._ignores_years(answer):
+            return False
+        if requirement is not None:
+            return True
+        stated = self._requirements.parse(field.question)
+        return stated is not None and bool(stated.minimums)
+
+    def _is_yes(self, answer: Answer) -> bool:
+        return answer.answer is not None and TextNormalizer.normalize(answer.answer.pt) in self._YES_TEXTS
+
+    def _ignores_years(self, answer: Answer) -> bool:
+        return any(self._NOT_ABOUT_EXPERIENCE.search(TextNormalizer.normalize(pattern)) for pattern in answer.patterns)
 
     @staticmethod
     def _other(locale: Locale) -> Locale:

@@ -416,3 +416,74 @@ class TestDirectAnswers:
         field = text_field("Quantos anos de experiência com Python?")
 
         assert direct_answerer.answer(field, application()).text == "1"
+
+
+class TestReadyYesWithRequiredYears:
+    """O "Sim" pronto não sabe de anos: a pergunta que exige anos fica para a pessoa. Usa os padrões do onboarding."""
+
+    _CONSENT = {"pt": "Li e concordo, Concordo, Autorizo, Sim", "en": "I agree, I consent, Yes"}
+    _ANSWERS = [
+        {"id": "banco-relacional", "patterns": ["banco de dados relacional", "relational database"],
+         "answer": {"pt": "Sim", "en": "Yes"}},
+        {"id": "banco-nosql", "patterns": ["banco de dados nosql", "nosql database"], "answer": {"pt": "Sim"}},
+        {"id": "poo", "patterns": ["aplicou os conceitos de poo em algum projeto", "object-oriented programming"],
+         "answer": {"pt": "Sim", "en": "Yes"}},
+        {"id": "ia", "patterns": ["experience developing ai solutions"], "answer": {"pt": "Sim", "en": "Yes"}},
+        {"id": "poc", "patterns": ["provas de conceito", "proof of concept"], "answer": {"pt": "Sim", "en": "Yes"}},
+        {"id": "contador", "patterns": ["experiência como contador"], "answer": {"pt": "Não", "en": "No"}},
+        {"id": "autorizacao-brasil", "patterns": ["work in brazil", "trabalhar no brasil"], "answer": {"pt": "Sim"}},
+        {"id": "privacidade", "patterns": ["política de privacidade"], "answer": _CONSENT},
+        {"id": "veracidade", "patterns": ["declaro que as informações"], "answer": {"pt": "Sim"}},
+        {"id": "pcd", "patterns": ["pcd", "pessoa com deficiência"], "answer": {"pt": "Sim"}},
+        {"id": "pergunta-inteira", "patterns": ["você tem experiência com banco de dados relacional (3+ anos)"],
+         "answer": {"pt": "Sim"}},
+    ]
+
+    @pytest.fixture
+    def ready_answerer(self, answer_book, resume_data, glossary_data) -> FormAnswerer:
+        book = AnswerBook.model_validate({**answer_book.model_dump(), "answers": self._ANSWERS})
+        return FormAnswerer(book, Resume.model_validate(resume_data), Glossary.model_validate(glossary_data))
+
+    @staticmethod
+    def answer_to(answerer, question: str, kind: FieldKind = FieldKind.RADIO) -> str | None:
+        answer = answerer.answer(choice_field(question, "Sim", "Não", kind=kind), application())
+        return answer.text if answer else None
+
+    @pytest.mark.parametrize("kind", [FieldKind.RADIO, FieldKind.SELECT])
+    @pytest.mark.parametrize(
+        "question",
+        [
+            "Você tem experiência com banco de dados relacional (5+ anos)?",
+            "Possui experiência mínima de 3 anos com banco de dados NoSQL?",
+            "Do you have experience with object-oriented programming (4+ years)?",
+            "Você aplicou os conceitos de POO em algum projeto por pelo menos 3 anos?",
+            "Do you have experience developing AI solutions for at least 3 years?",
+            "Você já desenvolveu provas de conceito por mais de 3 anos?",
+            "Você teve experiência com banco de dados relacional nos últimos 5 anos?",
+        ],
+    )
+    def test_yes_is_left_for_the_person(self, ready_answerer, question, kind):
+        assert self.answer_to(ready_answerer, question, kind) is None
+
+    def test_yes_stays_without_required_years(self, ready_answerer):
+        assert self.answer_to(ready_answerer, "Você tem experiência com banco de dados relacional?") == "Sim"
+        assert self.answer_to(ready_answerer, "Você já desenvolveu provas de conceito com Python 3?") == "Sim"
+
+    def test_answer_to_the_whole_question_still_wins(self, ready_answerer):
+        assert self.answer_to(ready_answerer, "Você tem experiência com banco de dados relacional (3+ anos)?") == "Sim"
+
+    def test_no_stays(self, ready_answerer):
+        assert self.answer_to(ready_answerer, "Você tem experiência como contador (3+ anos)?") == "Não"
+
+    @pytest.mark.parametrize(
+        "question",
+        [
+            "Você pode trabalhar no Brasil por pelo menos 2 anos?",
+            "Você pode trabalhar no Brasil e tem experiência (2+ anos)?",
+            "Aceita a política de privacidade e guardar sua experiência por mais de 2 anos?",
+            "Declaro que as informações sobre minha experiência (3+ anos) são verdadeiras",
+            "Você é pessoa com deficiência com experiência (1+ anos)?",
+        ],
+    )
+    def test_consent_authorization_and_disability_do_not_change(self, ready_answerer, question):
+        assert self.answer_to(ready_answerer, question) == "Sim"
