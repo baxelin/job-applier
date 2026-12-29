@@ -2,6 +2,7 @@ from datetime import date, datetime
 
 import pytest
 
+from job_applier.models.form_field import FieldKind
 from job_applier.models.job_application import ApplicationStatus
 from job_applier.reporting.daily_report_text import DailyReportText
 from job_applier.reporting.daily_summary import DailySummaryBuilder
@@ -94,6 +95,12 @@ class TestDailyReportText:
         assert '"Você tem CNH?" (2x, última: Empresa 3)\n' in text
         assert '"Por que nós?" (1x, última: Empresa 3) [nova]' in text
         assert "para aplicar no site da empresa" not in text
+
+    def test_marks_the_questions_that_can_only_be_answered_on_linkedin(self, builder, applications, questions):
+        pending = save(applications, "1", status=ApplicationStatus.UNKNOWN_QUESTION_PENDING)
+        questions.register("Cidade?", pending.id, TODAY, FieldKind.TYPEAHEAD)
+
+        assert '"Cidade?" (1x, última: Empresa 1) [nova] [só no LinkedIn]' in DailyReportText().render(builder.build(DAY))
 
     def test_says_when_nothing_is_waiting(self, builder):
         text = DailyReportText().render(builder.build(DAY))

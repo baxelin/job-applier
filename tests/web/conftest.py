@@ -46,6 +46,9 @@ class FakeBaseDataLoader:
             raise DataFileNotFoundError("personal/cv_base.json")
         return self._base_data
 
+    def load_with(self, answer_book):
+        return self.load()
+
 
 class FakeRunner:
     def __init__(self) -> None:
@@ -106,9 +109,10 @@ def answers_path(tmp_path, answer_book_data):
 @pytest.fixture
 def make_app(answers_path, example_base_data, runner, onboarding):
     def make(questions=(), base_data=example_base_data) -> WebApp:
+        loader = FakeBaseDataLoader(base_data)
         return WebApp(
-            FakeBaseDataLoader(base_data), FakeSummaryBuilder(questions), AnswerBookEditor(answers_path), runner,
-            onboarding, Path("D:/dados/jhenyfer"), today=lambda: TODAY,
+            loader, FakeSummaryBuilder(questions), AnswerBookEditor(answers_path, loader), runner, onboarding,
+            Path("D:/dados/jhenyfer"), today=lambda: TODAY,
         )
 
     return make

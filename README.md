@@ -131,7 +131,7 @@ Abra o `job-applier.exe`, vá em **Rodar** e escolha o que fazer. A janela do Fi
 
 Depois de cada rodada, veja o que ficou para você:
 
-- **Perguntas pendentes:** responda uma vez e a resposta vale para as próximas vagas. Depois, use o botão de tentar de novo.
+- **Perguntas pendentes:** responda uma vez e a resposta vale para as próximas vagas. Depois, use o botão de tentar de novo. Quando o campo só puder ser preenchido no LinkedIn, a tela avisa.
 - **Vagas no site da empresa:** abra a planilha `candidaturas.xlsx`, filtre pelo status `Pendente – aplicar manualmente` e use as colunas **Link para aplicar** e **CV**.
 
 ### Onde ficam os seus arquivos

@@ -59,7 +59,7 @@ class FormAnswerer:
         self._brazil = BrazilianLocation()
 
     def answer(self, field: FormField, application: JobApplication) -> FieldAnswer | None:
-        if field.kind is FieldKind.TYPEAHEAD:
+        if not field.kind.is_answerable:
             return None
         candidates = self._candidates(field, application)
         if not candidates:
@@ -185,6 +185,6 @@ class FormAnswerer:
     def _text(field: FormField, text: str) -> FieldAnswer | None:
         if field.max_length is not None and len(text) > field.max_length:
             return None
-        if field.kind is FieldKind.NUMBER and not text.replace(".", "", 1).isdigit():
+        if not field.kind.accepts_text(text):
             return None
         return FieldAnswer(text=text)

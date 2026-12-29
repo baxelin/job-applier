@@ -37,8 +37,15 @@ class BaseDataLoader:
         self._json_loader = json_loader or JsonModelLoader()
 
     def load(self) -> BaseData:
+        return self._load()
+
+    def load_with(self, answer_book: AnswerBook) -> BaseData:
+        """Valida respostas ainda não gravadas junto com os outros três arquivos."""
+        return self._load(answer_book)
+
+    def _load(self, answer_book: AnswerBook | None = None) -> BaseData:
         resume = self._json_loader.load(self._paths.resume, Resume)
-        answer_book = self._json_loader.load(self._paths.answer_book, AnswerBook)
+        answer_book = answer_book or self._json_loader.load(self._paths.answer_book, AnswerBook)
         glossary = self._json_loader.load(self._paths.glossary, Glossary)
         settings = self._json_loader.load(self._paths.settings, AutomationSettings)
 

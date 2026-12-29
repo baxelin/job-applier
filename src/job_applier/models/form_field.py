@@ -18,6 +18,15 @@ class FieldKind(StrEnum):
         """Campos em que a resposta é escolhida entre opções fixas."""
         return frozenset({cls.SELECT, cls.RADIO, cls.CHECKBOX})
 
+    @property
+    def is_answerable(self) -> bool:
+        """O campo de busca com sugestões nunca é preenchido pelo robô: a pessoa responde no LinkedIn."""
+        return self is not FieldKind.TYPEAHEAD
+
+    def accepts_text(self, text: str) -> bool:
+        """Campo numérico só aceita o número, com ponto nos decimais ("3", "2.5")."""
+        return self is not FieldKind.NUMBER or text.replace(".", "", 1).isdigit()
+
 
 class FieldOption(StrictModel):
     """Opção de um campo de escolha; control é o value do <option> ou o id do input."""

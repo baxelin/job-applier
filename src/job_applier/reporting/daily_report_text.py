@@ -30,4 +30,5 @@ class DailyReportText:
     @staticmethod
     def _question(question: UnknownQuestion, summary: DailySummary) -> str:
         new = " [nova]" if question.first_seen_at.date() == summary.day else ""
-        return f'  - "{question.question}" ({question.occurrences}x, última: {question.last_company}){new}'
+        manual = "" if question.is_answerable else " [só no LinkedIn]"
+        return f'  - "{question.question}" ({question.occurrences}x, última: {question.last_company}){new}{manual}'

@@ -7,6 +7,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from job_applier.config.base_data_loader import BaseDataLoader
 from job_applier.config.json_model_loader import DataFileError
+from job_applier.models.form_field import FieldKind
 from job_applier.onboarding.onboarding import Onboarding
 from job_applier.onboarding.resume_builder import ProfileError
 from job_applier.reporting.daily_summary import DailySummaryBuilder
@@ -76,13 +77,18 @@ class WebApp:
     def _answer_question(self, request: Request) -> Response:
         question = request.form.get("question", "")
         try:
-            self._answer_editor.add(question, request.form.get("answer", ""))
+            self._answer_editor.add(question, request.form.get("answer", ""), self._field_kind(question))
         except AnswerBookEditError as error:
             return Response.redirect(f"/perguntas?{urlencode({'erro': str(error), 'pergunta': question})}")
         except FileNotFoundError:
             message = "Ainda não existe respostas.json: faça o onboarding (entrevista e importar) antes."
             return Response.redirect(f"/perguntas?{urlencode({'erro': message, 'pergunta': question})}")
         return Response.redirect(f"/perguntas?{urlencode({'salva': question})}")
+
+    def _field_kind(self, question: str) -> FieldKind | None:
+        """Tipo do campo em que a pergunta apareceu; None quando ela já não está pendente."""
+        pending = self._summary_builder.build(self._today()).open_questions
+        return next((item.field_kind for item in pending if item.question == question), None)
 
     def _profile_page(self, request: Request) -> Response:
         return self._render_profile_page(imported=request.query.get("importado") == "1")

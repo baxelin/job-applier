@@ -200,7 +200,7 @@ class CommandLine:
 
     def _web_command(self, port: int) -> WebCommand:
         runner = CommandRunner(ProgramLauncher(self._project_root), self.stop_request_path(self._project_root))
-        answers = AnswerBookEditor(self._paths().answer_book)
+        answers = AnswerBookEditor(self._paths().answer_book, self._base_data_loader())
         onboarding = Onboarding(self._paths().glossary, ProfileImporter(self._paths()))
         app = WebApp(
             self._base_data_loader(), self._summary_builder(), answers, runner, onboarding, self._project_root

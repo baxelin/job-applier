@@ -64,6 +64,29 @@ class TestQuestions:
 
         assert redirect_query(response)["erro"] == ["Escreva a resposta antes de salvar."]
 
+    def test_a_number_field_refuses_text(self, make_app, answers_path):
+        before = answers_path.read_text(encoding="utf-8")
+        app = make_app(questions=(question("Anos com Excel?", kind=FieldKind.NUMBER),))
+
+        response = app(Request("POST", "/perguntas", form={"question": "Anos com Excel?", "answer": "3 anos"}))
+
+        assert "só aceita número" in redirect_query(response)["erro"][0]
+        assert answers_path.read_text(encoding="utf-8") == before
+
+    def test_a_number_field_asks_only_for_the_number(self, make_app):
+        app = make_app(questions=(question("Anos com Excel?", kind=FieldKind.NUMBER),))
+
+        page = html(app(Request("GET", "/perguntas")))
+
+        assert 'inputmode="decimal"' in page and '<textarea name="answer"' not in page
+
+    def test_a_search_field_can_only_be_answered_on_linkedin(self, make_app):
+        app = make_app(questions=(question("Cidade?", kind=FieldKind.TYPEAHEAD),))
+
+        page = html(app(Request("GET", "/perguntas")))
+
+        assert "direto no LinkedIn" in page and 'name="answer"' not in page
+
     def test_asks_for_the_onboarding_without_answers_file(self, make_app, answers_path):
         answers_path.unlink()
 

@@ -66,6 +66,15 @@ class UnknownQuestion(StrictModel):
         return self.field_kind in FieldKind.choices() and bool(self.options)
 
     @property
+    def is_number(self) -> bool:
+        return self.field_kind is FieldKind.NUMBER
+
+    @property
+    def is_answerable(self) -> bool:
+        """Falso quando a resposta gravada nunca seria usada e a pergunta só pode ser respondida no LinkedIn."""
+        return self.field_kind is None or self.field_kind.is_answerable
+
+    @property
     def allows_many(self) -> bool:
         return self.field_kind is FieldKind.CHECKBOX
 
