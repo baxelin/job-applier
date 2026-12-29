@@ -245,6 +245,80 @@ class TestExperienceFromTheResume:
         assert answerer.answer(field, application(locale="en")) is None
 
 
+class TestExperienceWithRequiredYears:
+    """No CV de teste: Python com 1 ano, Docker com 1,5; Django deriva de Python e vale 1; desenvolvimento, 2."""
+
+    @staticmethod
+    def answer_to(answerer, question: str, *labels: str) -> str | None:
+        answer = answerer.answer(choice_field(question, *(labels or ("Yes", "No"))), application(locale="en"))
+        return answer.text if answer else None
+
+    @pytest.mark.parametrize(
+        ("question", "expected"),
+        [
+            ("Do you have experience with Python (5+ years)?", "No"),
+            ("Do you have experience with Python (1+ years)?", "Yes"),
+            ("Do you have at least 2 years of experience with Python?", "No"),
+            ("Do you have at least one year of experience with Python?", "Yes"),
+            ("Você tem no mínimo de 3 anos de experiência com Python?", "No"),
+            ("Possui experiência mínima de 3 anos com Python?", "No"),
+            ("Você tem pelo menos 1 ano de experiência com Python?", "Yes"),
+            ("Você tem de 3 a 5 anos de experiência com Python?", "No"),
+            ("Você tem de 1 a 3 anos de experiência com Python?", "Yes"),
+            ("Você tem experiência com Python há mais de 1 ano?", "No"),
+            ("Você tem experiência com Python há pelo menos 6 meses?", "Yes"),
+            ("Do you have experience with Django (2+ years)?", "No"),
+            ("Do you have experience with Kubernetes (1+ years)?", "No"),
+        ],
+    )
+    def test_compares_with_the_years_of_the_resume(self, answerer, question, expected):
+        assert self.answer_to(answerer, question) == expected
+
+    @pytest.mark.parametrize(("years", "expected"), [(2, "Yes"), (3, "No")])
+    def test_compares_with_the_years_of_a_declared_area(self, answerer, years, expected):
+        question = f"Você tem pelo menos {years} anos de experiência com desenvolvimento de software?"
+
+        assert self.answer_to(answerer, question) == expected
+
+    def test_answers_when_every_technology_agrees(self, answerer):
+        assert self.answer_to(answerer, "Do you have experience with Python and Docker (1+ years)?") == "Yes"
+        assert self.answer_to(answerer, "Do you have experience with Python and Docker (3+ years)?") == "No"
+        assert self.answer_to(answerer, "Do you have experience with Python and Kubernetes (3+ years)?") == "No"
+
+    @pytest.mark.parametrize(
+        "question",
+        [
+            "Do you have experience with Python and Docker (1.5+ years)?",
+            "Do you have experience with Python (1+ years) and Docker (5+ years)?",
+            "Do you have experience with Python in the last 3 years?",
+            "Do you have several years of hands-on experience with Python?",
+            "Você tem até 3 anos de experiência com Python?",
+            "Do you have experience with Python and are you over 18 years old?",
+            "Do you have experience with remote work and Python for many years?",
+        ],
+    )
+    def test_requirement_that_is_not_clear_stays_unanswered(self, answerer, question):
+        assert self.answer_to(answerer, question) is None
+
+    @pytest.mark.parametrize(
+        "question",
+        ["Do you have experience with Python 3?", "Você tem experiência com Python 3.13 e Docker 27?"],
+    )
+    def test_version_number_is_not_a_requirement(self, answerer, question):
+        assert self.answer_to(answerer, question) == "Yes"
+
+    def test_workplace_words_do_not_hide_the_requirement(self, answerer):
+        assert self.answer_to(answerer, "Do you have remote experience with Python (5+ years)?") == "No"
+
+    def test_options_with_numbers_still_receive_the_years(self, answerer):
+        question = "How many years of experience with Python do you have (at least 1 year is required)?"
+
+        assert self.answer_to(answerer, question, "0", "1", "2") == "1"
+
+    def test_a_ready_answer_still_wins(self, answerer):
+        assert self.answer_to(answerer, "Do you have experience with AWS in production (5+ years)?") is None
+
+
 class TestWorkplace:
     def test_remote_is_always_yes(self, answerer):
         field = choice_field("Você tem disponibilidade para trabalho remoto?", "Sim", "Não")

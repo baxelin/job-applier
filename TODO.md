@@ -8,7 +8,7 @@ Itens marcados com **(testado)** foram reproduzidos; os outros problemas vieram 
 
 - [x] **Responder uma pergunta no painel pode travar o programa (testado).** `AnswerBookEditor` grava só o português. Com `en` em `job_languages`, os dados base ficam inválidos ("Textos sem inglês") e nenhum comando de busca ou envio roda. Pedir as duas versões ou aceitar resposta sem inglês, e validar o conjunto antes de gravar.
 - [x] **Risco de candidatura repetida.** Se a execução parar entre o clique em enviar e o registro (botão Parar, Ctrl+C ou erro do navegador na espera da confirmação), a vaga continua na fila e volta no próximo `aplicar`. Registrar "envio iniciado" antes do clique e nunca repetir essa vaga sozinho.
-- [ ] **"Sim" indevido em pergunta com exigência de anos (testado).** "Do you have experience with Python (5+ years)?" recebe "Yes" com 2 anos no CV. Comparar os anos pedidos com os do CV.
+- [x] **"Sim" indevido em pergunta com exigência de anos (testado).** "Do you have experience with Python (5+ years)?" recebe "Yes" com 2 anos no CV. Comparar os anos pedidos com os do CV.
 - [ ] **Vagas perdidas quando a leitura falha.** Uma busca sem nenhum card reconhecido, ou com vagas que não puderam ser lidas, conta como percorrida; a próxima só pede as publicadas depois dela. Diferenciar "sem resultados" de "layout não reconhecido" e não avançar a janela nesses casos.
 - [ ] **Vaga em outro idioma é tratada como português (testado com alemão e espanhol).** As buscas em `European Union` e `Worldwide` podem gerar CV e candidatura em português para elas. Reconhecer "outro idioma" e ignorar.
 

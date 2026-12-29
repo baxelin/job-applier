@@ -1,3 +1,4 @@
+import re
 from collections.abc import Sequence
 
 from job_applier.answering.brazilian_location import BrazilianLocation
@@ -5,8 +6,10 @@ from job_applier.answering.option_matcher import OptionMatcher
 from job_applier.answering.question_key import QuestionKey
 from job_applier.answering.salary_calculator import SalaryCalculator
 from job_applier.answering.skill_experience import SkillExperience
+from job_applier.answering.years_requirement import YearsRequirement, YearsRequirementParser
 from job_applier.matching.keyword_extractor import KeywordExtractor
 from job_applier.matching.location_policy import LocationPolicy
+from job_applier.matching.text_normalizer import TextNormalizer
 from job_applier.matching.word_filter import WordFilter
 from job_applier.models.answer_book import Answer, AnswerBook, YearsArea
 from job_applier.models.base import Locale
@@ -24,12 +27,14 @@ class FormAnswerer:
     caso a candidatura fica pendente. Nada é inventado: resposta null, pergunta de salário em vaga no
     exterior (a moeda ainda não foi definida) e campo de busca com sugestões ficam sempre sem resposta.
     Vaga em inglês localizada no Brasil recebe a pretensão em reais, como as vagas em português.
+    Pergunta de sim/não que exige anos ("Python, 5+ years?") compara a exigência com os anos do CV.
     """
 
     _CHOICE_KINDS = frozenset({FieldKind.SELECT, FieldKind.RADIO, FieldKind.CHECKBOX})
     _YES_OR_NO_KINDS = frozenset({FieldKind.SELECT, FieldKind.RADIO})
     _YES = {Locale.PT: "Sim", Locale.EN: "Yes"}
     _NO = {Locale.PT: "Não", Locale.EN: "No"}
+    _EXPERIENCE_WORDS = re.compile(r"\b(?:experienc|vivencia)")
 
     def __init__(
         self,
@@ -57,6 +62,7 @@ class FormAnswerer:
         self._on_site_filter = WordFilter(workplace.on_site_patterns) if workplace else None
         self._remote_filter = WordFilter(workplace.remote_patterns) if workplace else None
         self._brazil = BrazilianLocation()
+        self._requirements = YearsRequirementParser()
 
     def answer(self, field: FormField, application: JobApplication) -> FieldAnswer | None:
         if not field.kind.is_answerable:
@@ -81,11 +87,14 @@ class FormAnswerer:
             return self._ready_answer(direct, locale)
         if self._salary_filter.first_match_in(question):
             return self._salary_answer(question, application, locale)
+        requirement = self._years_requirement(field)
         if self._years_filter.first_match_in(question):
-            return self._years_answer(question)
+            return [*self._required_years_answer(field, requirement, locale), *self._years_answer(question)]
         answer = self._best_answer(question)
         if answer is not None:
             return self._ready_answer(answer, locale)
+        if requirement is not None:
+            return self._required_years_answer(field, requirement, locale)
         if self._is_about_workplace(field):
             return self._workplace_answer(field, application, locale)
         return self._experience_answer(field, locale)
@@ -120,6 +129,34 @@ class FormAnswerer:
             return []
         return [words[locale], words[self._other(locale)]]
 
+    def _years_requirement(self, field: FormField) -> YearsRequirement | None:
+        """A exigência de anos de uma pergunta de sim/não sobre experiência; None quando ela não fala em anos."""
+        if field.kind not in self._YES_OR_NO_KINDS or not self._is_about_experience(field.question):
+            return None
+        return self._requirements.parse(field.question)
+
+    def _is_about_experience(self, question: str) -> bool:
+        if self._EXPERIENCE_WORDS.search(TextNormalizer.normalize(question)):
+            return True
+        return self._experience_filter is not None and self._experience_filter.first_match_in(question) is not None
+
+    def _required_years_answer(
+        self, field: FormField, requirement: YearsRequirement | None, locale: Locale
+    ) -> list[str]:
+        """Sim ou não conforme os anos do CV (ou da área declarada); sem certeza, fica sem resposta."""
+        is_met = requirement.is_met_by(self._years_by_subject(field.question)) if requirement else None
+        if is_met is None:
+            return []
+        words = self._YES if is_met else self._NO
+        return [words[locale], words[self._other(locale)]]
+
+    def _years_by_subject(self, question: str) -> list[float]:
+        terms = self._extractor.extract(question)
+        if terms:
+            return [self._skills.years(term) for term in terms]
+        area = self._area_in(question)
+        return [area.years] if area else []
+
     def _experience_answer(self, field: FormField, locale: Locale) -> list[str]:
         """Sim se todas as tecnologias citadas são conhecidas (CV ou derivadas dele), não se nenhuma é.
 
@@ -150,11 +187,8 @@ class FormAnswerer:
 
     def _years_answer(self, question: str) -> list[str]:
         """Tecnologias do glossário vêm do CV; sem nenhuma, vale a área declarada que aparecer na pergunta."""
-        terms = self._extractor.extract(question)
-        if terms:
-            return [f"{min(self._skills.years(term) for term in terms):g}"]
-        area = self._area_in(question)
-        return [f"{area.years:g}"] if area else []
+        years = self._years_by_subject(question)
+        return [f"{min(years):g}"] if years else []
 
     def _area_in(self, question: str) -> YearsArea | None:
         """A área declarada cujo padrão aparece na pergunta; vence o padrão mais longo."""
