@@ -26,6 +26,7 @@ RUN chmod +x /usr/local/bin/entrypoint.sh
 
 COPY config ./config
 COPY personal ./personal
+COPY release_checks ./release_checks
 COPY tests ./tests
 
 RUN useradd --create-home appuser \

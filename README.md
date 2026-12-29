@@ -322,7 +322,16 @@ O GitHub Actions roda os testes a cada push na `main` e em cada pull request, di
 
 ### Gerar o .exe
 
-Cada tag `v*` gera o `.exe` num runner Windows, confere e publica em Releases ([release.yml](.github/workflows/release.yml)). Para gerar localmente:
+Cada tag `v*` publica uma versão em Releases ([release.yml](.github/workflows/release.yml)), nesta ordem:
+
+1. Confere se a tag é `v` + a versão do `pyproject.toml`. Se não for, para ali.
+2. Roda os testes no Linux e, ao mesmo tempo, gera o `.exe` num runner Windows.
+3. Confere o `.exe` ([release_checks/](release_checks/)), só com dados fictícios: ele abre, cria um CV em PDF com o texto esperado e atualiza um banco da v0.1.0, com cópia de segurança e sem mudar os dados.
+4. Publica, só se tudo passou. Se um teste falhar por instabilidade, use **Re-run failed jobs** na página da execução.
+
+Rodar o workflow à mão (**Run workflow**) faz as mesmas conferências e gera só o artefato, sem publicar.
+
+Para gerar e conferir localmente:
 
 ```bat
 pip install ".[build]"
@@ -330,6 +339,8 @@ set PLAYWRIGHT_BROWSERS_PATH=0
 playwright install firefox
 cd packaging
 pyinstaller --noconfirm job-applier.spec
+cd ..
+python -m release_checks.check_program packaging\dist\job-applier\job-applier.exe
 ```
 
 O resultado fica em `packaging\dist\job-applier\`.

@@ -1,0 +1,12 @@
+Empresa: Empresa Fictícia Ômega
+Vaga: Pessoa Desenvolvedora Python Júnior
+Local: São Paulo, SP
+---
+Vaga inventada, usada só para conferir o programa antes de publicar uma versão.
+
+Buscamos uma pessoa desenvolvedora júnior para criar scripts e APIs em Python e automatizar relatórios.
+
+Requisitos:
+- Python
+- Docker
+- Vontade de aprender com o time

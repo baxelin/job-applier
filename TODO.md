@@ -52,7 +52,7 @@ Itens marcados com **(testado)** foram reproduzidos; os outros problemas vieram 
 
 - [ ] Descobrir qual teste de `tests/linkedin` falha de vez em quando (visto uma vez em 29/12/2026, com vários Firefox abertos ao mesmo tempo).
 - [ ] Rodar os testes também no Windows no CI: o `.exe` é para Windows, e só o Linux é testado.
-- [ ] Rodar os testes antes de publicar uma versão, conferir se a tag bate com a versão do `pyproject.toml` e gerar um PDF de verdade com o `.exe`.
+- [x] Rodar os testes antes de publicar uma versão, conferir se a tag bate com a versão do `pyproject.toml` e gerar um PDF de verdade com o `.exe`.
 - [ ] Adicionar Ruff, verificação de tipos e cobertura de testes ao CI.
 - [ ] Acelerar os testes (cerca de 3min30 no Windows): medir os mais lentos e avaliar execução em paralelo.
 - [ ] Reaproveitar o mesmo navegador para gerar os PDFs no Windows: hoje um Chromium abre e fecha a cada CV.
