@@ -16,6 +16,9 @@ class ApplicationTracker:
     """Registra no banco cada vaga processada e mantém a planilha de acompanhamento em dia."""
 
     _RECENT_RUNS_IN_REPORT = 100
+    _SUBMISSION_STARTED_NOTES = (
+        "Envio iniciado, sem confirmação: conferir no LinkedIn se a candidatura foi enviada. O robô não repete esta vaga."
+    )
 
     def __init__(
         self,
@@ -66,6 +69,14 @@ class ApplicationTracker:
 
     def record_unavailable(self, application: JobApplication, reason: str) -> None:
         self._update_status(application, ApplicationStatus.SKIPPED, reason)
+
+    def record_submission_started(self, application: JobApplication) -> None:
+        """Chamado antes do clique em enviar: se a execução parar a partir daqui, a vaga não volta para a fila."""
+        self._update_status(application, ApplicationStatus.SUBMISSION_STARTED, self._SUBMISSION_STARTED_NOTES)
+
+    def record_submission_unconfirmed(self, application: JobApplication, reason: str) -> None:
+        """Mantém a vaga fora das filas, agora com o motivo de não haver confirmação."""
+        self._update_status(application, ApplicationStatus.SUBMISSION_STARTED, reason)
 
     def record_applied(self, application: JobApplication, notes: str) -> None:
         self._applications.mark_applied(application.job_key, notes, self._moment())

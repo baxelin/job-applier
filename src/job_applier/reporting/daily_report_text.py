@@ -21,9 +21,16 @@ class DailyReportText:
             (summary.ready_to_send, 'prontas para enviar: rode "aplicar"'),
             (summary.manual_pending, 'para aplicar no site da empresa (planilha, coluna "Link para aplicar")'),
             (summary.question_pending, 'pendentes de pergunta: depois de responder, rode "aplicar --repetir-pendentes"'),
-            (len(summary.failed), "com erro: conferir no LinkedIn antes de tentar de novo"),
         ]
         waiting = [f"  - {count} {text}" for count, text in items if count]
+        if summary.unconfirmed:
+            waiting.append(
+                f"  - {len(summary.unconfirmed)} com envio sem confirmação: conferir no LinkedIn se a candidatura "
+                "foi enviada (o robô não repete)"
+            )
+            waiting += [f"      {item.company}: {item.title} ({item.url})" for item in summary.unconfirmed]
+        if summary.failed:
+            waiting.append(f"  - {len(summary.failed)} com erro: conferir no LinkedIn antes de tentar de novo")
         waiting += [f"      {item.company}: {item.title}" for item in summary.failed]
         return ["Esperando por você:", *waiting] if waiting else ["Nada esperando por você."]
 

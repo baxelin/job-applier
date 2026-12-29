@@ -1,9 +1,11 @@
+from collections.abc import Callable
 from pathlib import Path
 
 from job_applier.linkedin.easy_apply_form import (
     ApplicationForm,
     EasyApplyFormError,
     EasyApplySubmissionUnconfirmedError,
+    EasyApplySubmitClickError,
 )
 from job_applier.linkedin.easy_apply_step_parser import EasyApplyStep, EasyApplyStepParser
 from job_applier.linkedin.page_snapshot import PageSnapshot
@@ -23,8 +25,15 @@ class FakeApplicationForm(ApplicationForm):
         errors_on_upload: bool = False,
         submission: str = "confirmed",
         close_fails: bool = False,
+        before_click: Callable[[], None] | None = None,
+        after_click: Callable[[], None] | None = None,
     ) -> None:
-        """submission: "confirmed", "unconfirmed" (clicou, sem confirmação) ou "error" (o clique falhou)."""
+        """submission: "confirmed", "unconfirmed" (clicou, sem confirmação), "error" (o clique falhou) ou
+        "refused" (a tela não era a final, nada foi clicado).
+
+        before_click e after_click rodam logo antes e logo depois do clique em enviar: simulam o que acontece
+        nesses instantes, como uma parada.
+        """
         self._screens = screens
         self._url = url
         self._stuck_on = stuck_on
@@ -32,6 +41,8 @@ class FakeApplicationForm(ApplicationForm):
         self._errors_on_upload = errors_on_upload
         self._submission = submission
         self._close_fails = close_fails
+        self._before_click = before_click or (lambda: None)
+        self._after_click = after_click or (lambda: None)
         self.submitted = False
         self.closed_after_sending = False
         self._current = 0
@@ -76,9 +87,13 @@ class FakeApplicationForm(ApplicationForm):
         return self.read_step()
 
     def submit(self, step: EasyApplyStep) -> None:
+        if self._submission == "refused":
+            raise EasyApplyFormError("Recusado: 'Avançar' não é o botão de enviar a candidatura.")
+        self._before_click()
         if self._submission == "error":
-            raise EasyApplyFormError("Não consegui clicar em 'Enviar candidatura'.")
+            raise EasyApplySubmitClickError("Não consegui clicar em 'Enviar candidatura'.")
         self.submitted = True
+        self._after_click()
         if self._submission == "unconfirmed":
             raise EasyApplySubmissionUnconfirmedError("Cliquei em enviar, mas o LinkedIn não mostrou a confirmação.")
 

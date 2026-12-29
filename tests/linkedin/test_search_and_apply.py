@@ -150,4 +150,18 @@ class TestSearchAndApply:
         assert browser.opened_jobs == ["1", "1"]
         assert result.status is ScanStatus.STOPPED
         assert "não mostrou a confirmação" in result.reason
-        assert status_of(applications, "1") is ApplicationStatus.FAILED
+        assert status_of(applications, "1") is ApplicationStatus.SUBMISSION_STARTED
+
+    def test_stop_right_after_the_click_does_not_send_again_on_the_next_search(self, make_run, applications):
+        def stop() -> None:
+            raise KeyboardInterrupt
+
+        pages = ([["1"]], {"1": dev_job()})
+        with pytest.raises(KeyboardInterrupt):
+            make_run(SearchAndApplyBrowser(*pages, {"1": FakeApplicationForm([REVIEW], after_click=stop)})).run()
+        browser = SearchAndApplyBrowser(*pages, {"1": FakeApplicationForm([REVIEW])})
+
+        make_run(browser).run()
+
+        assert browser.opened_jobs == []
+        assert status_of(applications, "1") is ApplicationStatus.SUBMISSION_STARTED

@@ -57,6 +57,14 @@ class TestDailySummaryBuilder:
         assert (summary.ready_to_send, summary.manual_pending, summary.question_pending) == (1, 1, 1)
         assert [item.company for item in summary.failed] == ["Empresa 4"]
 
+    def test_unconfirmed_submissions_wait_for_a_check_whatever_the_day(self, builder, applications):
+        save(applications, "1", created_at=YESTERDAY, status=ApplicationStatus.SUBMISSION_STARTED)
+
+        summary = builder.build(DAY)
+
+        assert [item.company for item in summary.unconfirmed] == ["Empresa 1"]
+        assert (summary.ready_to_send, summary.failed) == (0, ())
+
     def test_lists_only_the_questions_that_still_block_a_job(self, builder, applications, questions):
         pending = save(applications, "1", status=ApplicationStatus.UNKNOWN_QUESTION_PENDING)
         sent = save(applications, "2", status=ApplicationStatus.APPLIED, applied_at=TODAY)
@@ -95,6 +103,15 @@ class TestDailyReportText:
         assert '"Você tem CNH?" (2x, última: Empresa 3)\n' in text
         assert '"Por que nós?" (1x, última: Empresa 3) [nova]' in text
         assert "para aplicar no site da empresa" not in text
+
+    def test_shows_where_to_check_an_unconfirmed_submission(self, builder, applications):
+        save(applications, "1", status=ApplicationStatus.SUBMISSION_STARTED, title="Dev Python")
+
+        text = DailyReportText().render(builder.build(DAY))
+
+        assert "1 com envio sem confirmação: conferir no LinkedIn" in text
+        assert "Empresa 1: Dev Python (https://www.linkedin.com/jobs/view/1/)" in text
+        assert "com erro" not in text
 
     def test_marks_the_questions_that_can_only_be_answered_on_linkedin(self, builder, applications, questions):
         pending = save(applications, "1", status=ApplicationStatus.UNKNOWN_QUESTION_PENDING)

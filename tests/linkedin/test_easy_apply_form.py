@@ -7,6 +7,7 @@ from job_applier.linkedin.easy_apply_form import (
     EasyApplyForm,
     EasyApplyFormError,
     EasyApplySubmissionUnconfirmedError,
+    EasyApplySubmitClickError,
     EasyApplyUnavailableError,
 )
 from job_applier.linkedin.easy_apply_step_parser import EasyApplyStepParser, StepAction
@@ -322,6 +323,24 @@ class TestSubmitting:
 
         with pytest.raises(EasyApplySubmissionUnconfirmedError, match="Conferir a vaga"):
             form.submit(form.read_step())
+
+    def test_browser_that_dies_while_waiting_for_the_confirmation_is_an_unconfirmed_submission(
+        self, open_form, monkeypatch
+    ):
+        form = open_form([REVIEW_SCREEN], confirms_submission=False)
+        monkeypatch.setattr(form._page, "wait_for_timeout", lambda milliseconds: form._page.close())
+
+        with pytest.raises(EasyApplySubmissionUnconfirmedError, match="Conferir a vaga"):
+            form.submit(form.read_step())
+
+    def test_failed_click_is_told_apart_from_a_refused_one(self, open_form, monkeypatch):
+        form = open_form([REVIEW_SCREEN])
+        step = form.read_step()
+        monkeypatch.setattr(form, "_ACTION_TIMEOUT_MS", 300)
+        form._page.evaluate("document.querySelectorAll('dialog button').forEach(button => button.disabled = true)")
+
+        with pytest.raises(EasyApplySubmitClickError, match="Não consegui clicar"):
+            form.submit(step)
 
     def test_closes_the_confirmation_after_sending(self, open_form):
         form = open_form([REVIEW_SCREEN])

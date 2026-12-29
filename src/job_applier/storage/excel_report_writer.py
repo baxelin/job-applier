@@ -43,6 +43,7 @@ class ExcelReportWriter:
         ApplicationStatus.MANUAL_APPLICATION_PENDING: "Pendente – aplicar manualmente",
         ApplicationStatus.UNKNOWN_QUESTION_PENDING: "Pendente – pergunta sem resposta",
         ApplicationStatus.REHEARSED: "Ensaio OK",
+        ApplicationStatus.SUBMISSION_STARTED: "Envio sem confirmação – conferir",
         ApplicationStatus.APPLIED: "Candidatura enviada",
         ApplicationStatus.SKIPPED: "Ignorada",
         ApplicationStatus.FAILED: "Erro",

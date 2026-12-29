@@ -4,6 +4,7 @@ from urllib.parse import parse_qs, urlsplit
 from job_applier.models.answer_book import AnswerBook
 from job_applier.models.form_field import FieldKind
 from job_applier.web.http import Request
+from tests.storage.conftest import application
 from tests.web.conftest import question
 
 
@@ -35,6 +36,13 @@ class TestDashboard:
 
         assert '<span class="badge">1</span>' in page
         assert '1 travadas por pergunta: <a href="/perguntas">' in page
+
+
+    def test_links_to_the_jobs_with_an_unconfirmed_submission(self, make_app):
+        page = html(make_app(unconfirmed=(application(company="Petz"),))(Request("GET", "/")))
+
+        assert "1 com envio sem confirmação" in page
+        assert '<a href="https://www.linkedin.com/jobs/view/1/"' in page and "Petz: Dev Júnior" in page
 
 
 class TestQuestions:

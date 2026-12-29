@@ -6,7 +6,7 @@ import pytest
 
 from job_applier.config.json_model_loader import DataFileNotFoundError
 from job_applier.models.form_field import FieldKind
-from job_applier.models.job_application import UnknownQuestion
+from job_applier.models.job_application import JobApplication, UnknownQuestion
 from job_applier.reporting.daily_summary import DailySummary
 from job_applier.onboarding.resume_builder import ProfileError
 from job_applier.web.answer_book_editor import AnswerBookEditor
@@ -27,13 +27,16 @@ def question(
 
 
 class FakeSummaryBuilder:
-    def __init__(self, questions: tuple[UnknownQuestion, ...] = ()) -> None:
+    def __init__(
+        self, questions: tuple[UnknownQuestion, ...] = (), unconfirmed: tuple[JobApplication, ...] = ()
+    ) -> None:
         self._questions = questions
+        self._unconfirmed = unconfirmed
 
     def build(self, day: date) -> DailySummary:
         return DailySummary(
             day=day, sent=(), seen=5, skipped=2, ready_to_send=1, manual_pending=0, question_pending=len(self._questions),
-            failed=(), open_questions=self._questions,
+            unconfirmed=self._unconfirmed, failed=(), open_questions=self._questions,
         )
 
 
@@ -108,10 +111,10 @@ def answers_path(tmp_path, answer_book_data):
 
 @pytest.fixture
 def make_app(answers_path, example_base_data, runner, onboarding):
-    def make(questions=(), base_data=example_base_data) -> WebApp:
+    def make(questions=(), base_data=example_base_data, unconfirmed=()) -> WebApp:
         loader = FakeBaseDataLoader(base_data)
         return WebApp(
-            loader, FakeSummaryBuilder(questions), AnswerBookEditor(answers_path, loader), runner, onboarding,
+            loader, FakeSummaryBuilder(questions, unconfirmed), AnswerBookEditor(answers_path, loader), runner, onboarding,
             Path("D:/dados/jhenyfer"), today=lambda: TODAY,
         )
 

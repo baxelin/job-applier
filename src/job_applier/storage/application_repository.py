@@ -42,14 +42,15 @@ class ApplicationRepository(ABC):
         """Vagas simplificadas com CV nunca tentadas, por aderência.
 
         Com retry_pending, as pendentes de pergunta e com erro entram depois das novas: só vale a pena
-        repeti-las quando respostas.json ganhou respostas novas ou um erro foi corrigido.
+        repeti-las quando respostas.json ganhou respostas novas ou um erro foi corrigido. Envio iniciado sem
+        confirmação nunca entra: o ensaio devolveria a vaga para a fila de envio.
         """
 
     @abstractmethod
     def list_ready_for_submission(self, retry_pending: bool = False) -> list[JobApplication]:
         """Vagas simplificadas com CV a enviar: as que passaram no ensaio, as novas e, com retry_pending, as
-        pendentes de pergunta, nessa ordem e por aderência. Vagas com erro nunca entram: o erro pode ser um
-        envio sem confirmação, e repetir poderia mandar a mesma candidatura duas vezes."""
+        pendentes de pergunta, nessa ordem e por aderência. Vagas com erro ou com envio iniciado sem
+        confirmação nunca entram: repetir poderia mandar a mesma candidatura duas vezes."""
 
     @abstractmethod
     def count_applied_on(self, day: date) -> int:

@@ -3,7 +3,12 @@ from collections.abc import Callable
 from datetime import date
 from typing import Any
 
-from job_applier.linkedin.easy_apply_form import ApplicationForm, EasyApplyFormError, EasyApplySubmissionUnconfirmedError
+from job_applier.linkedin.easy_apply_form import (
+    ApplicationForm,
+    EasyApplyFormError,
+    EasyApplySubmissionUnconfirmedError,
+    EasyApplySubmitClickError,
+)
 from job_applier.linkedin.easy_apply_run import EasyApplyRun
 from job_applier.linkedin.rehearsal_evidence import RehearsalEvidence
 from job_applier.linkedin.run_stop import StopRun
@@ -18,8 +23,11 @@ class EasyApplySubmission(EasyApplyRun):
     Entram primeiro as vagas que já passaram no ensaio, depois as novas, por aderência. Com daily_limit, para
     ao atingir o limite diário de envios (contado pela data do envio); sem ele, envia a fila toda. Cada envio
     deixa prints, o respostas.txt e o print da confirmação em data/envios, e a página depois do envio fica
-    em data/debug, para conferir o layout da confirmação. Se a confirmação não aparecer, a vaga fica com erro para ser
-    conferida no site e a execução para: tentar de novo às cegas poderia enviar a mesma candidatura duas vezes.
+    em data/debug, para conferir o layout da confirmação.
+
+    O banco registra o envio iniciado antes do clique, e só a confirmação muda isso. Se ela não aparecer, ou se o
+    programa for encerrado no meio, a vaga fica fora de todas as filas até ser conferida no site: tentar de novo
+    às cegas poderia enviar a mesma candidatura duas vezes. Sem confirmação, a execução também para.
     """
 
     _SNAPSHOT_PREFIX = "envio"
@@ -57,12 +65,20 @@ class EasyApplySubmission(EasyApplyRun):
     def _finish(self, form: ApplicationForm, application: JobApplication, evidence: RehearsalEvidence) -> None:
         job_id = self._job_id(application)
         try:
-            form.submit(form.read_step())
+            step = form.read_step()
+            self._tracker.record_submission_started(application)
+            form.submit(step)
         except EasyApplySubmissionUnconfirmedError as error:
-            snapshot = self._browser.save_snapshot(f"{self._SNAPSHOT_PREFIX}-{job_id}")
-            self._tracker.record_failure(application, f"{error} Página salva em {snapshot}.")
+            detail = f"{error}{self._saved_page_note(job_id)}"
+            self._tracker.record_submission_unconfirmed(application, detail)
             evidence.record_result(f"envio não confirmado: {error}")
-            raise StopRun(f"{application.company} - {application.title}: {error} Página salva em {snapshot}.")
+            raise StopRun(f"{application.company} - {application.title}: {detail}")
+        except EasyApplySubmitClickError as error:
+            self._tracker.record_submission_unconfirmed(application, f"{error} Conferir a vaga no LinkedIn.")
+            evidence.record_result(f"envio não confirmado: {error}")
+            self._discard(form, job_id)
+            self._count_failure(self.FAILED, evidence.folder)
+            return
         except EasyApplyFormError as error:
             self._discard(form, job_id)
             self._tracker.record_failure(application, str(error))
@@ -76,6 +92,15 @@ class EasyApplySubmission(EasyApplyRun):
         logger.info("Candidatura enviada: %s - %s", application.company, application.title)
         self._keep_confirmation(form, evidence, job_id)
         form.close_after_sending()
+
+    def _saved_page_note(self, job_id: str) -> str:
+        """O navegador pode ter fechado: sem a página salva, o motivo da falha continua registrado."""
+        try:
+            snapshot = self._browser.save_snapshot(f"{self._SNAPSHOT_PREFIX}-{job_id}")
+        except Exception as error:
+            logger.warning("Não consegui salvar a página do envio sem confirmação: %r", error)
+            return ""
+        return f" Página salva em {snapshot}."
 
     def _keep_confirmation(self, form: ApplicationForm, evidence: RehearsalEvidence, job_id: str) -> None:
         """A candidatura já está registrada: um print que falha não pode interromper a execução."""

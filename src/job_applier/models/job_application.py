@@ -8,10 +8,17 @@ from job_applier.models.form_field import FieldKind
 
 
 class ApplicationStatus(StrEnum):
+    """Situação da vaga.
+
+    SUBMISSION_STARTED é gravada antes do clique em enviar e só sai daí com a confirmação do LinkedIn: a
+    candidatura pode ter sido enviada, então nenhuma fila inclui essas vagas e cabe à pessoa conferir no site.
+    """
+
     CV_GENERATED = "cv_gerado"
     MANUAL_APPLICATION_PENDING = "pendente_aplicar_manualmente"
     UNKNOWN_QUESTION_PENDING = "pendente_pergunta"
     REHEARSED = "ensaio_ok"
+    SUBMISSION_STARTED = "envio_iniciado"
     APPLIED = "candidatura_enviada"
     SKIPPED = "ignorada"
     FAILED = "erro"

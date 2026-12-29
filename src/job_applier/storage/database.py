@@ -114,6 +114,15 @@ class Database:
         ALTER TABLE unknown_questions ADD COLUMN field_kind TEXT;
         ALTER TABLE unknown_questions ADD COLUMN options TEXT NOT NULL DEFAULT '[]';
         """,
+        # 8: erros que podem ter sido um envio (o clique em enviar foi tentado) saem da fila de novas tentativas
+        """
+        UPDATE job_applications SET status = 'envio_iniciado'
+        WHERE status = 'erro' AND (
+            notes LIKE 'Cliquei em enviar, mas o LinkedIn não mostrou a confirmação%'
+            OR notes LIKE 'Não consegui clicar em ''Enviar candidatura''%'
+            OR notes LIKE 'Não consegui clicar em ''Submit application''%'
+        );
+        """,
     )
 
     def __init__(self, path: Path) -> None:

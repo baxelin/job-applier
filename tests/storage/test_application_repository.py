@@ -88,12 +88,24 @@ class TestListReadyForEasyApply:
 
     @pytest.mark.parametrize(
         "status",
-        [ApplicationStatus.REHEARSED, ApplicationStatus.APPLIED, ApplicationStatus.SKIPPED],
+        [
+            ApplicationStatus.REHEARSED,
+            ApplicationStatus.APPLIED,
+            ApplicationStatus.SKIPPED,
+            ApplicationStatus.SUBMISSION_STARTED,
+        ],
     )
     def test_leaves_out_jobs_that_do_not_need_a_new_attempt(self, applications, status):
         applications.save(easy_apply("vaga", status=status))
 
         assert applications.list_ready_for_easy_apply() == []
+
+    def test_unconfirmed_submission_is_in_no_queue_and_survives_a_new_resume(self, applications):
+        applications.save(easy_apply("vaga", status=ApplicationStatus.SUBMISSION_STARTED))
+        applications.save(easy_apply("vaga", status=ApplicationStatus.CV_GENERATED))
+
+        assert applications.list_ready_for_easy_apply(retry_pending=True) == []
+        assert applications.list_ready_for_submission(retry_pending=True) == []
 
     def test_lists_only_new_jobs_by_default(self, applications):
         applications.save(easy_apply("pendente", fit=100, status=ApplicationStatus.UNKNOWN_QUESTION_PENDING))

@@ -269,7 +269,7 @@ Para usar outra pasta de dados, com `personal/`, `config/`, `data/` e `profile/`
 ### Como o envio se protege
 
 - **Pergunta sem resposta segura:** a candidatura não é enviada e a vaga fica pendente.
-- **Envio sem confirmação do LinkedIn:** a execução para e a vaga fica com erro, para não enviar duas vezes.
+- **Envio sem confirmação do LinkedIn:** o envio é registrado antes do clique. Se a confirmação não aparecer, ou se o programa for fechado no meio, a vaga nunca é reenviada sozinha e aparece no painel e no resumo do dia para você conferir no LinkedIn.
 - **Captcha, verificação ou restrição:** a execução para na hora.
 - **Limite diário:** opcional, em `daily_submission_limit` no `config.json`. Sem ele, só o `--max-vagas` limita os envios.
 

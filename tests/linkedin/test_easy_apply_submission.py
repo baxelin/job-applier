@@ -1,6 +1,7 @@
 from datetime import date, datetime
 
 import pytest
+from playwright.sync_api import Error as PlaywrightError
 
 from job_applier.answering.form_answerer import FormAnswerer
 from job_applier.linkedin.easy_apply_filler import EasyApplyFiller
@@ -8,8 +9,9 @@ from job_applier.linkedin.easy_apply_submission import EasyApplySubmission
 from job_applier.linkedin.linkedin_browser import ApplicationBrowser
 from job_applier.linkedin.pacer import Pacer
 from job_applier.matching.location_policy import LocationPolicy
-from job_applier.models.job_application import ApplicationStatus, ScanStatus
+from job_applier.models.job_application import ApplicationStatus, JobApplication, ScanStatus
 from job_applier.resume.resume_upload_file import ResumeUploadFileLoader
+from job_applier.termination import TerminationRequested
 from tests.factories import tracker_for
 from tests.linkedin.fake_application_form import FakeApplicationForm
 from tests.linkedin.test_easy_apply_rehearsal import (  # noqa: F401 (fixtures)
@@ -19,6 +21,7 @@ from tests.linkedin.test_easy_apply_rehearsal import (  # noqa: F401 (fixtures)
     FakeApplicationBrowser,
     applications,
     job_key,
+    make_rehearsal,
     save_job,
     status_of,
 )
@@ -33,6 +36,7 @@ def make_submission(example_base_data, applications, tmp_path):  # noqa: F811
         daily_limit: int | None = 5,
         max_failures: int = 3,
         location_policy: LocationPolicy | None = None,
+        retry_pending: bool = False,
     ) -> EasyApplySubmission:
         data = example_base_data
         pacer = Pacer(data.settings, sleep=lambda seconds: None)
@@ -49,6 +53,7 @@ def make_submission(example_base_data, applications, tmp_path):  # noqa: F811
             daily_limit=daily_limit,
             today=lambda: TODAY,
             location_policy=location_policy,
+            retry_pending=retry_pending,
         )
 
     return build
@@ -144,7 +149,8 @@ class TestEasyApplySubmission:
         assert "não mostrou a confirmação" in result.reason
         assert browser.opened_jobs == ["1"]
         assert browser.snapshots == ["envio-1"]
-        assert status_of(applications, "1") is ApplicationStatus.FAILED
+        assert status_of(applications, "1") is ApplicationStatus.SUBMISSION_STARTED
+        assert "envio-1.html" in recorded(applications, "1").notes
 
     def test_failed_click_discards_the_form_and_goes_on(self, make_submission, save_job, applications):  # noqa: F811
         save_job("1", fit=90)
@@ -155,8 +161,19 @@ class TestEasyApplySubmission:
         make_submission(browser).run()
 
         assert failing.closed and not failing.submitted
-        assert status_of(applications, "1") is ApplicationStatus.FAILED
+        assert status_of(applications, "1") is ApplicationStatus.SUBMISSION_STARTED
         assert status_of(applications, "2") is ApplicationStatus.APPLIED
+
+    def test_refused_click_is_a_common_error_because_nothing_was_sent(
+        self, make_submission, save_job, applications  # noqa: F811
+    ):
+        save_job("1")
+        form = FakeApplicationForm([REVIEW], submission="refused")
+
+        make_submission(FakeApplicationBrowser({"1": form})).run()
+
+        assert form.closed and not form.submitted
+        assert status_of(applications, "1") is ApplicationStatus.FAILED
 
     def test_queued_job_outside_the_accepted_cities_is_skipped_unless_remote(
         self, make_submission, save_job, applications  # noqa: F811
@@ -180,3 +197,103 @@ class TestEasyApplySubmission:
         make_submission(browser).run()
 
         assert browser.opened_jobs == []
+
+
+def raising(error: BaseException):
+    def interrupt() -> None:
+        raise error
+
+    return interrupt
+
+
+STOPS = [KeyboardInterrupt(), TerminationRequested()]
+
+
+class TestInterruptedSubmission:
+    """Parar entre o clique em enviar e o registro não pode devolver a vaga para nenhuma fila."""
+
+    @pytest.fixture
+    def reopened_jobs(self, applications):  # noqa: F811
+        """As vagas que qualquer comando de envio ou ensaio, com ou sem --repetir-pendentes, abriria de novo."""
+
+        def listed() -> list[JobApplication]:
+            return [
+                job
+                for retry in (False, True)
+                for queue in (applications.list_ready_for_submission, applications.list_ready_for_easy_apply)
+                for job in queue(retry_pending=retry)
+            ]
+
+        return listed
+
+    def test_the_start_is_already_saved_when_the_button_is_clicked(
+        self, make_submission, save_job, applications  # noqa: F811
+    ):
+        """Quem encerra o programa à força não deixa nada rodar depois: só vale o que já está no banco."""
+        save_job("1")
+        seen = []
+        form = FakeApplicationForm([REVIEW], before_click=lambda: seen.append(status_of(applications, "1")))
+
+        make_submission(FakeApplicationBrowser({"1": form})).run()
+
+        assert seen == [ApplicationStatus.SUBMISSION_STARTED]
+        assert status_of(applications, "1") is ApplicationStatus.APPLIED
+
+    @pytest.mark.parametrize("stop", STOPS, ids=repr)
+    def test_stop_before_the_submission_starts_keeps_the_job_in_the_queue(
+        self, make_submission, save_job, applications, reopened_jobs, monkeypatch, stop  # noqa: F811
+    ):
+        save_job("1")
+        form = FakeApplicationForm([REVIEW])
+        monkeypatch.setattr(form, "save_screenshot", lambda path: raising(stop)())
+
+        with pytest.raises(type(stop)):
+            make_submission(FakeApplicationBrowser({"1": form})).run()
+
+        assert not form.submitted
+        assert status_of(applications, "1") is ApplicationStatus.CV_GENERATED
+        assert reopened_jobs()
+
+    @pytest.mark.parametrize("stop", STOPS, ids=repr)
+    @pytest.mark.parametrize("moment", ["before_click", "after_click"])
+    def test_stop_around_the_click_never_sends_again(
+        self, make_submission, make_rehearsal, save_job, applications, reopened_jobs, moment, stop  # noqa: F811
+    ):
+        save_job("1")
+        form = FakeApplicationForm([REVIEW], **{moment: raising(stop)})
+        with pytest.raises(type(stop)):
+            make_submission(FakeApplicationBrowser({"1": form})).run()
+
+        rehearsal_browser = FakeApplicationBrowser({"1": FakeApplicationForm([REVIEW])})
+        make_rehearsal(rehearsal_browser, retry_pending=True).run()
+        next_browser = FakeApplicationBrowser({"1": FakeApplicationForm([REVIEW])})
+        make_submission(next_browser, retry_pending=True).run()
+
+        assert rehearsal_browser.opened_jobs == next_browser.opened_jobs == []
+        assert reopened_jobs() == []
+        assert status_of(applications, "1") is ApplicationStatus.SUBMISSION_STARTED
+
+    def test_browser_failure_after_the_click_never_sends_again(
+        self, make_submission, save_job, applications, reopened_jobs  # noqa: F811
+    ):
+        save_job("1")
+        form = FakeApplicationForm([REVIEW], after_click=raising(PlaywrightError("Target closed")))
+
+        result = make_submission(FakeApplicationBrowser({"1": form})).run()
+
+        assert result.status is ScanStatus.STOPPED
+        assert reopened_jobs() == []
+        assert status_of(applications, "1") is ApplicationStatus.SUBMISSION_STARTED
+
+    def test_unconfirmed_submission_is_kept_even_when_the_page_cannot_be_saved(
+        self, make_submission, save_job, applications, monkeypatch  # noqa: F811
+    ):
+        save_job("1")
+        browser = FakeApplicationBrowser({"1": FakeApplicationForm([REVIEW], submission="unconfirmed")})
+        monkeypatch.setattr(browser, "save_snapshot", lambda name: raising(PlaywrightError("Target closed"))())
+
+        result = make_submission(browser).run()
+
+        assert "não mostrou a confirmação" in result.reason
+        assert "não mostrou a confirmação" in recorded(applications, "1").notes
+        assert status_of(applications, "1") is ApplicationStatus.SUBMISSION_STARTED

@@ -29,6 +29,10 @@ class EasyApplySubmissionUnconfirmedError(EasyApplyFormError):
     """O botão de enviar foi clicado, mas a confirmação não apareceu: a vaga precisa ser conferida no site."""
 
 
+class EasyApplySubmitClickError(EasyApplyFormError):
+    """O clique em enviar falhou no meio: não dá para garantir que a candidatura não foi enviada."""
+
+
 class ApplicationForm(ABC):
     """O que o preenchimento precisa de um formulário de candidatura aberto.
 
@@ -55,7 +59,8 @@ class ApplicationForm(ABC):
     def submit(self, step: EasyApplyStep) -> None:
         """Clica em "Enviar candidatura" na tela final e espera a confirmação do LinkedIn.
 
-        Lança EasyApplySubmissionUnconfirmedError se a confirmação não aparecer.
+        Lança EasyApplySubmissionUnconfirmedError se a confirmação não aparecer e EasyApplySubmitClickError se o
+        clique falhar. Qualquer outro EasyApplyFormError quer dizer que o clique nem foi tentado.
         """
 
     @abstractmethod
@@ -195,7 +200,7 @@ class EasyApplyForm(ApplicationForm):
         try:
             self._button(label).click(timeout=self._ACTION_TIMEOUT_MS)
         except PlaywrightError as error:
-            raise EasyApplyFormError(f"Não consegui clicar em '{label}': {error.message}") from error
+            raise EasyApplySubmitClickError(f"Não consegui clicar em '{label}': {error.message}") from error
         if not self._sent_confirmation_appears():
             raise EasyApplySubmissionUnconfirmedError(
                 "Cliquei em enviar, mas o LinkedIn não mostrou a confirmação. Conferir a vaga no site antes de "
@@ -204,8 +209,13 @@ class EasyApplyForm(ApplicationForm):
 
     def _sent_confirmation_appears(self) -> bool:
         for _ in range(self._MAX_CHECKS):
-            self._page.wait_for_timeout(self._CHECK_INTERVAL_MS)
-            if self._SENT_SIGNS.search(TextNormalizer.normalize(self._page.inner_text("body"))):
+            try:
+                self._page.wait_for_timeout(self._CHECK_INTERVAL_MS)
+                text = self._page.inner_text("body")
+            except PlaywrightError as error:
+                logger.warning("O navegador falhou na espera da confirmação do envio: %s", error.message)
+                return False
+            if self._SENT_SIGNS.search(TextNormalizer.normalize(text)):
                 return True
         return False
 

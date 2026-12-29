@@ -17,6 +17,7 @@ class DailySummary:
     ready_to_send: int
     manual_pending: int
     question_pending: int
+    unconfirmed: tuple[JobApplication, ...]
     failed: tuple[JobApplication, ...]
     open_questions: tuple[UnknownQuestion, ...]
 
@@ -43,9 +44,14 @@ class DailySummaryBuilder:
             ready_to_send=len(self._applications.list_ready_for_submission()),
             manual_pending=self._count(records, ApplicationStatus.MANUAL_APPLICATION_PENDING),
             question_pending=self._count(records, ApplicationStatus.UNKNOWN_QUESTION_PENDING),
-            failed=tuple(item for item in records if item.status is ApplicationStatus.FAILED),
+            unconfirmed=self._with_status(records, ApplicationStatus.SUBMISSION_STARTED),
+            failed=self._with_status(records, ApplicationStatus.FAILED),
             open_questions=tuple(question for question in self._questions.list_all() if question.blocks_a_job),
         )
+
+    @staticmethod
+    def _with_status(records: list[JobApplication], status: ApplicationStatus) -> tuple[JobApplication, ...]:
+        return tuple(item for item in records if item.status is status)
 
     @staticmethod
     def _count(records: list[JobApplication], status: ApplicationStatus) -> int:

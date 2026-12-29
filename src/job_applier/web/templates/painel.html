@@ -26,11 +26,13 @@
 
 <section class="card">
   <h2>Esperando por você</h2>
-  {% if summary.ready_to_send or summary.manual_pending or summary.question_pending or summary.failed %}
+  {% if summary.ready_to_send or summary.manual_pending or summary.question_pending or summary.unconfirmed or summary.failed %}
   <ul>
     {% if summary.ready_to_send %}<li>{{ summary.ready_to_send }} prontas para enviar</li>{% endif %}
     {% if summary.manual_pending %}<li>{{ summary.manual_pending }} para aplicar no site da empresa (planilha, coluna "Link para aplicar")</li>{% endif %}
     {% if summary.question_pending %}<li>{{ summary.question_pending }} travadas por pergunta: <a href="/perguntas">responder as perguntas</a></li>{% endif %}
+    {% if summary.unconfirmed %}<li>{{ summary.unconfirmed | length }} com envio sem confirmação: conferir no LinkedIn se a candidatura foi enviada (o robô não repete)
+      <ul>{% for item in summary.unconfirmed %}<li><a href="{{ item.url }}" target="_blank" rel="noopener">{{ item.company }}: {{ item.title }}</a></li>{% endfor %}</ul></li>{% endif %}
     {% if summary.failed %}<li>{{ summary.failed | length }} com erro: conferir no LinkedIn antes de tentar de novo
       <ul>{% for item in summary.failed %}<li>{{ item.company }}: {{ item.title }}</li>{% endfor %}</ul></li>{% endif %}
   </ul>

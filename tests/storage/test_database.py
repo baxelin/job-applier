@@ -1,4 +1,7 @@
 import sqlite3
+from contextlib import closing
+
+import pytest
 
 from job_applier.models.job_application import ApplicationStatus
 from job_applier.storage.application_repository import SqliteApplicationRepository
@@ -48,6 +51,12 @@ VALUES
 PRAGMA user_version = 2;
 """
 
+UNCONFIRMED_NOTES = (
+    "Cliquei em enviar, mas o LinkedIn não mostrou a confirmação. Conferir a vaga no site antes de tentar de novo. "
+    "Página salva em data/debug/envio-1.html."
+)
+FAILED_CLICK_NOTES = "Não consegui clicar em 'Enviar candidatura': Locator.click: Timeout 15000ms exceeded."
+
 
 class TestDatabase:
     def test_new_database_is_created_at_the_latest_version(self, tmp_path):
@@ -57,7 +66,7 @@ class TestDatabase:
             version = connection.execute("PRAGMA user_version").fetchone()[0]
             tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
 
-        assert version == 7
+        assert version == 8
         assert {"job_applications", "unknown_questions", "scan_runs"} <= tables
 
     def test_migrates_a_version_1_database_keeping_its_data(self, tmp_path):
@@ -103,3 +112,43 @@ class TestDatabase:
         assert migrated["ignorada"].status is ApplicationStatus.SKIPPED
         assert migrated["simples"].status is ApplicationStatus.CV_GENERATED
         assert migrated["externa"].external_apply_url is None
+
+    @pytest.mark.parametrize(
+        ("status", "notes", "expected"),
+        [
+            ("erro", UNCONFIRMED_NOTES, ApplicationStatus.SUBMISSION_STARTED),
+            ("erro", FAILED_CLICK_NOTES, ApplicationStatus.SUBMISSION_STARTED),
+            ("erro", "Não consegui clicar em 'Avançar': Timeout 15000ms", ApplicationStatus.FAILED),
+            ("erro", None, ApplicationStatus.FAILED),
+            ("candidatura_enviada", "Enviada", ApplicationStatus.APPLIED),
+            ("ensaio_ok", "Ensaio em pasta", ApplicationStatus.REHEARSED),
+        ],
+    )
+    def test_version_7_errors_that_may_have_been_sent_leave_the_retry_queue(self, tmp_path, status, notes, expected):
+        path = tmp_path / "versao-7.db"
+        self._create_version_7(path)
+        with closing(sqlite3.connect(path)) as connection, connection:
+            connection.execute("UPDATE job_applications SET status = ?, notes = ?", (status, notes))
+            before = connection.execute("SELECT * FROM job_applications").fetchall()
+        database = Database(path)
+
+        [migrated] = SqliteApplicationRepository(database).list_all()
+
+        assert (migrated.status, migrated.notes) == (expected, notes)
+        with database.connect() as connection:
+            after = [tuple(row) for row in connection.execute("SELECT * FROM job_applications")]
+        assert [tuple(expected.value if value == status else value for value in row) for row in before] == after
+
+    @staticmethod
+    def _create_version_7(path) -> None:
+        """Banco no formato da v0.1.0: as migrações até a 7, com uma vaga."""
+        with closing(sqlite3.connect(path)) as connection:
+            for script in Database._MIGRATIONS[:7]:
+                connection.executescript(script)
+            connection.executescript(
+                "INSERT INTO job_applications (job_key, company, title, locale, focus, is_unwanted_role,"
+                " fit_percentage, matched_terms, missing_terms, resume_path, apply_type, status, created_at, updated_at)"
+                " VALUES ('chave', 'Empresa', 'Dev', 'pt', 'dev', 0, 80, '[]', '[]', 'data/cvs/cv.pdf',"
+                " 'candidatura_simplificada', 'cv_gerado', '2026-12-28T10:00:00', '2026-12-28T10:00:00');"
+                "PRAGMA user_version = 7;"
+            )
