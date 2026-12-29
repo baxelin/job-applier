@@ -16,6 +16,7 @@ class DailySummary:
     skipped: int
     ready_to_send: int
     manual_pending: int
+    to_check: tuple[JobApplication, ...]
     question_pending: int
     unconfirmed: tuple[JobApplication, ...]
     failed: tuple[JobApplication, ...]
@@ -35,6 +36,7 @@ class DailySummaryBuilder:
 
     def build(self, day: date) -> DailySummary:
         records = self._applications.list_all()
+        to_check = tuple(item for item in records if item.needs_apply_check)
         seen_today = [item for item in records if item.created_at.date() == day]
         return DailySummary(
             day=day,
@@ -42,7 +44,8 @@ class DailySummaryBuilder:
             seen=len(seen_today),
             skipped=sum(item.status is ApplicationStatus.SKIPPED for item in seen_today),
             ready_to_send=len(self._applications.list_ready_for_submission()),
-            manual_pending=self._count(records, ApplicationStatus.MANUAL_APPLICATION_PENDING),
+            manual_pending=self._count(records, ApplicationStatus.MANUAL_APPLICATION_PENDING) - len(to_check),
+            to_check=to_check,
             question_pending=self._count(records, ApplicationStatus.UNKNOWN_QUESTION_PENDING),
             unconfirmed=self._with_status(records, ApplicationStatus.SUBMISSION_STARTED),
             failed=self._with_status(records, ApplicationStatus.FAILED),

@@ -19,6 +19,10 @@ class ApplicationTracker:
     _SUBMISSION_STARTED_NOTES = (
         "Envio iniciado, sem confirmação: conferir no LinkedIn se a candidatura foi enviada. O robô não repete esta vaga."
     )
+    _UNKNOWN_APPLY_NOTES = (
+        "Não reconheci o botão de candidatura: confira no LinkedIn se dá para se candidatar ou se você já se "
+        "candidatou. O robô não tenta esta vaga."
+    )
 
     _ATTEMPT_LABEL = "[Última tentativa]"
 
@@ -44,6 +48,7 @@ class ApplicationTracker:
             posting,
             resume_path=self._relative_to_project(generated.path),
             status=self._status_with_resume(posting),
+            notes=self._UNKNOWN_APPLY_NOTES if posting and posting.apply_type is ApplyType.UNKNOWN else None,
         )
 
     def record_skipped(self, evaluation: JobEvaluation, posting: JobPosting | None, reason: str) -> JobApplication:
@@ -112,9 +117,13 @@ class ApplicationTracker:
 
     @staticmethod
     def _status_with_resume(posting: JobPosting | None) -> ApplicationStatus:
-        if posting and posting.apply_type is ApplyType.EXTERNAL:
-            return ApplicationStatus.MANUAL_APPLICATION_PENDING
-        return ApplicationStatus.CV_GENERATED
+        """O robô só envia Candidatura Simplificada; qualquer outra vaga do LinkedIn fica com a pessoa.
+
+        Sem anúncio (comando cv, a partir de um arquivo), a pessoa pediu só o CV.
+        """
+        if posting is None or posting.apply_type is ApplyType.EASY_APPLY:
+            return ApplicationStatus.CV_GENERATED
+        return ApplicationStatus.MANUAL_APPLICATION_PENDING
 
     def _save(
         self,

@@ -156,7 +156,7 @@ A planilha é refeita a cada execução, então o que você escrever nela se per
 | `Candidatura enviada` | Enviada e confirmada pelo LinkedIn |
 | `CV gerado` | Currículo pronto, candidatura ainda não enviada |
 | `Pendente – pergunta sem resposta` | Falta você responder uma pergunta do formulário |
-| `Pendente – aplicar manualmente` | A candidatura é feita no site da empresa |
+| `Pendente – aplicar manualmente` | A candidatura é feita no site da empresa. Se a coluna **Candidatura** disser `Desconhecida`, o robô não reconheceu o botão: abra o **Link da vaga** e confira no LinkedIn |
 | `Ignorada` | Não passou nos filtros (o motivo está em **Observação**) |
 | `Erro` | Algo falhou. Confira no LinkedIn se a candidatura foi enviada antes de tentar de novo |
 | `Ensaio OK` | Formulário preenchido num teste, sem enviar (só pelo terminal) |

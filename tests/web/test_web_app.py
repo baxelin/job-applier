@@ -44,6 +44,12 @@ class TestDashboard:
         assert "1 com envio sem confirmação" in page
         assert '<a href="https://www.linkedin.com/jobs/view/1/"' in page and "Petz: Dev Júnior" in page
 
+    def test_links_to_the_jobs_without_a_known_apply_button(self, make_app):
+        page = html(make_app(to_check=(application(company="Petz"),))(Request("GET", "/")))
+
+        assert "1 sem botão de candidatura reconhecido" in page
+        assert '<a href="https://www.linkedin.com/jobs/view/1/"' in page and "Petz: Dev Júnior" in page
+
 
 class TestQuestions:
     def test_lists_each_blocking_question_with_a_form(self, make_app):

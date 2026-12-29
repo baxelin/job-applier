@@ -131,6 +131,14 @@ class Database:
             last_failed_on TEXT NOT NULL
         );
         """,
+        # 10: vagas sem botão de candidatura reconhecido não entravam em fila nenhuma nem no resumo do dia
+        """
+        UPDATE job_applications SET
+            status = 'pendente_aplicar_manualmente',
+            notes = COALESCE(notes, 'Não reconheci o botão de candidatura: confira no LinkedIn se dá para se '
+                || 'candidatar ou se você já se candidatou. O robô não tenta esta vaga.')
+        WHERE apply_type = 'desconhecido' AND status = 'cv_gerado';
+        """,
     )
 
     def __init__(self, path: Path) -> None:

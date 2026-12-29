@@ -21,10 +21,9 @@ def save(applications, job_id: str, created_at: datetime = TODAY, **changes):
             job_key=url,
             url=url,
             company=f"Empresa {job_id}",
-            apply_type="candidatura_simplificada",
             created_at=created_at,
             updated_at=created_at,
-            **changes,
+            **{"apply_type": "candidatura_simplificada", **changes},
         )
     )
 
@@ -56,6 +55,16 @@ class TestDailySummaryBuilder:
 
         assert (summary.ready_to_send, summary.manual_pending, summary.question_pending) == (1, 1, 1)
         assert [item.company for item in summary.failed] == ["Empresa 4"]
+
+    def test_jobs_without_a_known_apply_button_are_apart_from_the_company_site_ones(self, builder, applications):
+        manual = {"created_at": YESTERDAY, "status": ApplicationStatus.MANUAL_APPLICATION_PENDING}
+        save(applications, "1", apply_type="desconhecido", **manual)
+        save(applications, "2", apply_type="site_externo", **manual)
+
+        summary = builder.build(DAY)
+
+        assert [item.company for item in summary.to_check] == ["Empresa 1"]
+        assert (summary.manual_pending, summary.ready_to_send) == (1, 0)
 
     def test_unconfirmed_submissions_wait_for_a_check_whatever_the_day(self, builder, applications):
         save(applications, "1", created_at=YESTERDAY, status=ApplicationStatus.SUBMISSION_STARTED)
@@ -112,6 +121,18 @@ class TestDailyReportText:
         assert "1 com envio sem confirmação: conferir no LinkedIn" in text
         assert "Empresa 1: Dev Python (https://www.linkedin.com/jobs/view/1/)" in text
         assert "com erro" not in text
+
+    def test_shows_where_to_check_a_job_without_a_known_apply_button(self, builder, applications):
+        save(
+            applications, "1", status=ApplicationStatus.MANUAL_APPLICATION_PENDING, apply_type="desconhecido",
+            title="Dev Python",
+        )
+
+        text = DailyReportText().render(builder.build(DAY))
+
+        assert "1 sem botão de candidatura reconhecido" in text
+        assert "Empresa 1: Dev Python (https://www.linkedin.com/jobs/view/1/)" in text
+        assert "site da empresa" not in text
 
     def test_marks_the_questions_that_can_only_be_answered_on_linkedin(self, builder, applications, questions):
         pending = save(applications, "1", status=ApplicationStatus.UNKNOWN_QUESTION_PENDING)

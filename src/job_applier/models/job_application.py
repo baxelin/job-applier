@@ -5,6 +5,7 @@ from pydantic import Field
 
 from job_applier.models.base import NonEmptyText, StrictModel
 from job_applier.models.form_field import FieldKind
+from job_applier.models.job_posting import ApplyType
 
 
 class ApplicationStatus(StrEnum):
@@ -50,6 +51,11 @@ class JobApplication(StrictModel):
     created_at: datetime
     updated_at: datetime
     applied_at: datetime | None = None
+
+    @property
+    def needs_apply_check(self) -> bool:
+        """O botão de candidatura não foi reconhecido: a pessoa confere no LinkedIn como se candidatar."""
+        return self.status is ApplicationStatus.MANUAL_APPLICATION_PENDING and self.apply_type == ApplyType.UNKNOWN
 
 
 class UnknownQuestion(StrictModel):

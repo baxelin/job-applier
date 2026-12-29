@@ -23,6 +23,12 @@ class DailyReportText:
             (summary.question_pending, 'pendentes de pergunta: depois de responder, rode "aplicar --repetir-pendentes"'),
         ]
         waiting = [f"  - {count} {text}" for count, text in items if count]
+        if summary.to_check:
+            waiting.append(
+                f"  - {len(summary.to_check)} sem botão de candidatura reconhecido: conferir no LinkedIn como se "
+                "candidatar (o robô não tenta)"
+            )
+            waiting += [f"      {item.company}: {item.title} ({item.url})" for item in summary.to_check]
         if summary.unconfirmed:
             waiting.append(
                 f"  - {len(summary.unconfirmed)} com envio sem confirmação: conferir no LinkedIn se a candidatura "

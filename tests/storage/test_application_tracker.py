@@ -84,6 +84,23 @@ class TestApplicationTracker:
         assert recorded.status is ApplicationStatus.MANUAL_APPLICATION_PENDING
         assert recorded.external_apply_url == "https://empresa.example/vaga"
 
+    def test_job_without_a_known_apply_button_waits_for_the_user_out_of_every_queue(self, generator, tmp_path):
+        posting = POSTING.model_copy(update={"apply_type": ApplyType.UNKNOWN})
+
+        recorded = tracker(tmp_path).record(generator.generate(JOB), posting)
+
+        assert recorded.status is ApplicationStatus.MANUAL_APPLICATION_PENDING and recorded.needs_apply_check
+        assert "confira no LinkedIn" in recorded.notes
+        applications = SqliteApplicationRepository(database_for(tmp_path))
+        assert applications.list_ready_for_submission(retry_pending=True) == []
+        assert applications.list_ready_for_easy_apply(retry_pending=True) == []
+
+    def test_job_from_a_file_stays_as_generated_resume(self, generator, tmp_path):
+        """O comando cv não passa pelo LinkedIn: a pessoa pediu só o CV e não há botão para conferir."""
+        recorded = tracker(tmp_path).record(generator.generate(JOB))
+
+        assert recorded.status is ApplicationStatus.CV_GENERATED and not recorded.needs_apply_check
+
     def test_rehearsed_job_is_marked_as_ready(self, generator, tmp_path):
         app_tracker = tracker(tmp_path)
         recorded = app_tracker.record(generator.generate(JOB), POSTING)

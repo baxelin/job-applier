@@ -44,7 +44,8 @@ class JobScanner:
     vaga encerrada, empresa bloqueada não detectada no card, aderência abaixo do mínimo) é registrado
     como ignorado, sem CV. Também é ignorada a vaga repetida, com mesma empresa e título de outra já
     registrada: anunciantes de vagas fantasma republicam o mesmo título em várias cidades.
-    Vagas com candidatura no site da empresa ganham CV e ficam pendentes de aplicação manual. Com
+    Vagas com candidatura no site da empresa, ou sem botão de candidatura reconhecido, ganham CV e ficam pendentes
+    de aplicação manual. Com
     on_easy_apply_resume, cada vaga de Candidatura Simplificada é entregue a ele logo depois de ganhar o CV
     (a busca que já se candidata); um StopRun lançado por ele encerra a varredura.
 
@@ -256,6 +257,7 @@ class JobScanner:
         self._consecutive_extraction_errors = 0
         self._jobs_seen += 1
         self._save_page_if_external_link_is_missing(posting)
+        self._save_page_if_apply_button_is_unknown(posting)
         self._save_page_if_workplace_is_missing(posting)
         self._record(posting)
         self._pacer.after_job(self._jobs_seen)
@@ -269,6 +271,12 @@ class JobScanner:
         if posting.apply_type is ApplyType.EXTERNAL and not posting.external_apply_url:
             snapshot = self._browser.save_snapshot(f"vaga-{posting.linkedin_id}")
             logger.warning("Vaga %s: link externo não encontrado. Página salva em %s.", posting.linkedin_id, snapshot)
+
+    def _save_page_if_apply_button_is_unknown(self, posting: JobPosting) -> None:
+        """A vaga fica para a pessoa conferir; a página mostra se o botão mudou ou se ela já tinha se candidatado."""
+        if posting.apply_type is ApplyType.UNKNOWN:
+            snapshot = self._browser.save_snapshot(f"vaga-{posting.linkedin_id}-candidatura")
+            logger.warning("Vaga %s: botão de candidatura não reconhecido. Página salva em %s.", posting.linkedin_id, snapshot)
 
     def _save_page_if_workplace_is_missing(self, posting: JobPosting) -> None:
         """Sem modalidade, uma vaga fora das cidades aceitas é ignorada; a página mostra se o layout mudou."""

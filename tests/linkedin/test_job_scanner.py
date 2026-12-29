@@ -380,6 +380,16 @@ class TestJobScanner:
         assert recorded.external_apply_url is None
         assert browser.snapshots == ["busca", "vaga-1"]
 
+    def test_job_without_a_known_apply_button_waits_for_the_user_and_saves_the_page(self, make_scanner, applications):
+        page = job_page(description="<p>Python e Docker no nosso produto.</p>", apply_button="")
+        browser, sent = FakeBrowser([["1"]], {"1": page}), []
+
+        make_scanner(browser, on_easy_apply_resume=sent.append).run()
+
+        [recorded] = applications.list_all()
+        assert recorded.needs_apply_check and sent == []
+        assert browser.snapshots == ["busca", "vaga-1-candidatura"]
+
     def test_pending_external_jobs_count_towards_the_daily_limit(self, make_scanner, applications):
         applications.save(
             application(

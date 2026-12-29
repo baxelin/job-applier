@@ -66,7 +66,7 @@ class TestDatabase:
             version = connection.execute("PRAGMA user_version").fetchone()[0]
             tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
 
-        assert version == 9
+        assert version == 10
         assert {"job_applications", "unknown_questions", "scan_runs", "unreadable_jobs"} <= tables
 
     def test_migrates_a_version_1_database_keeping_its_data(self, tmp_path):
@@ -171,6 +171,40 @@ class TestDatabase:
 
         assert after.pop("unreadable_jobs") == []
         assert after == before
+
+    @pytest.mark.parametrize("version", [7, 9])
+    @pytest.mark.parametrize(
+        ("apply_type", "status", "expected"),
+        [
+            ("desconhecido", "cv_gerado", "pendente_aplicar_manualmente"),
+            ("desconhecido", "ignorada", "ignorada"),
+            ("candidatura_simplificada", "cv_gerado", "cv_gerado"),
+            ("candidatura_simplificada", "envio_iniciado", "envio_iniciado"),
+            (None, "cv_gerado", "cv_gerado"),
+        ],
+    )
+    def test_forgotten_jobs_without_a_known_apply_button_start_to_appear(
+        self, tmp_path, version, apply_type, status, expected
+    ):
+        path = tmp_path / "antigo.db"
+        self._create_version_7(path)
+        with closing(sqlite3.connect(path)) as connection:
+            for script in Database._MIGRATIONS[7:version]:
+                connection.executescript(script)
+            connection.execute("UPDATE job_applications SET apply_type = ?, status = ?", (apply_type, status))
+            connection.commit()
+            connection.execute(f"PRAGMA user_version = {version}")
+            before = connection.execute("SELECT * FROM job_applications").fetchone()
+
+        with Database(path).connect() as connection:
+            after = tuple(connection.execute("SELECT * FROM job_applications").fetchone())
+
+        changed = {new for old, new in zip(before, after, strict=True) if old != new}
+        if expected == status:
+            assert changed == set()
+        else:
+            notes = next(value for value in changed if value != expected)
+            assert changed == {expected, notes} and "confira no LinkedIn" in notes
 
     @staticmethod
     def _contents(connection) -> dict[str, list[tuple]]:

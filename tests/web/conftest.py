@@ -28,14 +28,16 @@ def question(
 
 class FakeSummaryBuilder:
     def __init__(
-        self, questions: tuple[UnknownQuestion, ...] = (), unconfirmed: tuple[JobApplication, ...] = ()
+        self, questions: tuple[UnknownQuestion, ...] = (), unconfirmed: tuple[JobApplication, ...] = (),
+        to_check: tuple[JobApplication, ...] = (),
     ) -> None:
+        self._to_check = to_check
         self._questions = questions
         self._unconfirmed = unconfirmed
 
     def build(self, day: date) -> DailySummary:
         return DailySummary(
-            day=day, sent=(), seen=5, skipped=2, ready_to_send=1, manual_pending=0, question_pending=len(self._questions),
+            day=day, sent=(), seen=5, skipped=2, ready_to_send=1, manual_pending=0, to_check=self._to_check, question_pending=len(self._questions),
             unconfirmed=self._unconfirmed, failed=(), open_questions=self._questions,
         )
 
@@ -111,10 +113,10 @@ def answers_path(tmp_path, answer_book_data):
 
 @pytest.fixture
 def make_app(answers_path, example_base_data, runner, onboarding):
-    def make(questions=(), base_data=example_base_data, unconfirmed=()) -> WebApp:
+    def make(questions=(), base_data=example_base_data, unconfirmed=(), to_check=()) -> WebApp:
         loader = FakeBaseDataLoader(base_data)
         return WebApp(
-            loader, FakeSummaryBuilder(questions, unconfirmed), AnswerBookEditor(answers_path, loader), runner, onboarding,
+            loader, FakeSummaryBuilder(questions, unconfirmed, to_check), AnswerBookEditor(answers_path, loader), runner, onboarding,
             Path("D:/dados/jhenyfer"), today=lambda: TODAY,
         )
 
