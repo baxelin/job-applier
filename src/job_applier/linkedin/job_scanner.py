@@ -7,10 +7,11 @@ from job_applier.linkedin.job_page_parser import JobExtractionError, JobPagePars
 from job_applier.linkedin.linkedin_browser import JobBrowser, PageLoadError
 from job_applier.linkedin.pacer import Pacer
 from job_applier.linkedin.run_stop import StopRun
-from job_applier.linkedin.search_results_parser import JobCard, SearchResultsParser
+from job_applier.linkedin.search_results_parser import JobCard, SearchResultsPage, SearchResultsParser
 from job_applier.linkedin.search_url_builder import LinkedInSearchUrlBuilder
 from job_applier.linkedin.search_window import SearchWindow
 from job_applier.linkedin.session_guard import SessionBlockedError, SessionGuard
+from job_applier.linkedin.unreadable_jobs import UnreadableJobs
 from job_applier.matching.location_policy import LocationPolicy
 from job_applier.matching.word_filter import WordFilter
 from job_applier.models.automation_settings import AutomationSettings, SearchQuery
@@ -22,6 +23,7 @@ from job_applier.resume.resume_generator import JobEvaluation, ResumeGenerator
 from job_applier.storage.application_repository import ApplicationRepository
 from job_applier.storage.application_tracker import ApplicationTracker
 from job_applier.storage.search_progress_repository import SearchProgressRepository
+from job_applier.storage.unreadable_job_repository import UnreadableJobRepository
 
 logger = logging.getLogger(__name__)
 
@@ -48,10 +50,13 @@ class JobScanner:
 
     Cada busca pede só as vagas publicadas desde a última vez que foi percorrida inteira (SearchWindow) e
     segue de página em página até os resultados acabarem, até max_pages_per_search. Só a busca que chega ao
-    fim conta como percorrida: a interrompida pelo limite repete a mesma janela na próxima execução.
+    fim com tudo lido conta como percorrida: a interrompida pelo limite repete a mesma janela na próxima execução.
+    Também repete, com o motivo no resultado, a busca em que uma página não carregou, uma vaga não pôde ser lida
+    ou a primeira página não parece ter sido reconhecida (SearchResultsPage.problem_as_first_page).
 
-    Página que não carrega (LinkedIn ou conexão lentos) é pulada sem registro: a vaga é reaberta na próxima
-    execução, e a busca em que isso aconteceu não conta como percorrida, para repetir a mesma janela.
+    Depois da primeira, uma página vazia é o fim normal dos resultados; se a anterior veio cheia, ela é reaberta
+    uma vez para confirmar. A vaga que não pôde ser lida fica sem registro e é reaberta na próxima execução, até
+    ser abandonada (UnreadableJobs).
 
     Para na hora ao primeiro sinal de captcha, logout ou bloqueio, ao atingir o limite diário,
     quando várias páginas seguidas não forem reconhecidas (provável mudança de layout) ou não carregarem
@@ -74,6 +79,7 @@ class JobScanner:
         on_easy_apply_resume: Callable[[JobApplication], None] | None = None,
         progress: SearchProgressRepository | None = None,
         now: Callable[[], datetime] = datetime.now,
+        unreadable: UnreadableJobRepository | None = None,
     ) -> None:
         self._browser = browser
         self._settings = settings
@@ -100,10 +106,18 @@ class JobScanner:
         self._resumes_left_today = 0
         self._consecutive_extraction_errors = 0
         self._consecutive_load_errors = 0
-        self._load_errors = 0
+        self._unreadable = UnreadableJobs(unreadable)
+        self._search_problems: list[str] = []
+        self._repeated_searches: list[str] = []
+        self._abandoned_jobs: list[str] = []
         self._search_page_saved = False
 
     def run(self) -> ScanResult:
+        result = self._scan()
+        self._unreadable.save(self._today())
+        return result
+
+    def _scan(self) -> ScanResult:
         self._resumes_left_today = self._settings.daily_application_limit - self._applications.count_processed_on(
             self._today()
         )
@@ -128,32 +142,52 @@ class JobScanner:
         hours = self._window.hours_for(search)
         window = f"publicadas nas últimas {hours} h" if hours else "sem limite de data"
         logger.info("Busca: %s (%s), %s", search.keywords, search.location, window)
-        load_errors_before = self._load_errors
+        self._search_problems = []
         self._scan_pages(search, hours)
-        if self._load_errors == load_errors_before:
+        if not self._search_problems:
             self._window.mark_completed(search, started_at)
-        else:
-            logger.info("Houve páginas que não carregaram: a próxima execução repete esta busca na mesma janela.")
+            return
+        problems = f"{search.keywords} ({search.location}): {'; '.join(self._search_problems)}"
+        self._repeated_searches.append(problems)
+        logger.warning("A próxima execução repete esta busca na mesma janela. %s.", problems)
 
     def _scan_pages(self, search: SearchQuery, hours: int | None) -> None:
-        previous_ids: list[str] | None = None
+        previous: SearchResultsPage | None = None
         for page in range(self._settings.scan.max_pages_per_search):
-            self._pacer.between_actions()
             try:
-                snapshot = self._browser.open_search(self._url_builder.build(search, page, hours))
+                results = self._read_results(self._url_builder.build(search, page, hours), previous)
             except PageLoadError as error:
+                self._search_problems.append(f"a página {page + 1} de resultados não carregou")
                 self._handle_load_error(error)
                 return
-            self._consecutive_load_errors = 0
-            self._guard.check(snapshot)
-            self._save_first_search_page()
-            cards = self._search_parser.cards(snapshot.html)
-            ids = [card.linkedin_id for card in cards]
-            if not cards or ids == previous_ids:
-                break
-            previous_ids = ids
-            for card in cards:
+            if previous is None and (problem := results.problem_as_first_page):
+                snapshot = self._browser.save_snapshot("busca-nao-reconhecida")
+                self._search_problems.append(f"{problem}, página salva em {snapshot}")
+            if not results.cards or (previous and results.ids == previous.ids):
+                return
+            previous = results
+            for card in results.cards:
                 self._consider(card)
+
+    def _read_results(self, url: str, previous: SearchResultsPage | None) -> SearchResultsPage:
+        """Lê a página de resultados, reabrindo uma vez a que pode ter sido lida antes de as vagas aparecerem."""
+        results = self._open_results(url)
+        if previous is None:
+            is_doubtful = results.problem_as_first_page is not None
+        else:
+            is_doubtful = previous.is_full and not results.cards
+        if not is_doubtful:
+            return results
+        logger.info("A página de resultados pode não ter carregado inteira; abrindo de novo para confirmar.")
+        return self._open_results(url)
+
+    def _open_results(self, url: str) -> SearchResultsPage:
+        self._pacer.between_actions()
+        snapshot = self._browser.open_search(url)
+        self._consecutive_load_errors = 0
+        self._guard.check(snapshot)
+        self._save_first_search_page()
+        return self._search_parser.read(snapshot)
 
     def _consider(self, card: JobCard) -> None:
         if self._applications.exists(JobPosting.url_for(card.linkedin_id)):
@@ -161,7 +195,19 @@ class JobScanner:
         if reason := self._card_skip_reason(card):
             logger.info("Pulada na lista, sem abrir: vaga %s (%s)", card.linkedin_id, reason)
             return
+        if self._unreadable.is_abandoned(card.linkedin_id):
+            self._report_abandoned(card.linkedin_id)
+            return
+        if self._unreadable.failed_in_this_run(card.linkedin_id):
+            self._search_problems.append(f"vaga {card.linkedin_id} já falhou nesta execução")
+            return
         self._scan_job(card.linkedin_id)
+
+    def _report_abandoned(self, job_id: str) -> None:
+        url = JobPosting.url_for(job_id)
+        if url not in self._abandoned_jobs:
+            self._abandoned_jobs.append(url)
+            logger.warning("Vaga abandonada, depois de falhar em %d dias: %s", UnreadableJobs.DAYS_BEFORE_GIVING_UP, url)
 
     def _card_skip_reason(self, card: JobCard) -> str | None:
         """Descarta pela lista de resultados o que dá para saber sem abrir a vaga.
@@ -190,6 +236,7 @@ class JobScanner:
         try:
             snapshot = self._browser.open_job(job_id)
         except PageLoadError as error:
+            self._add_unreadable(job_id, "não carregou")
             self._handle_load_error(error)
             return
         self._consecutive_load_errors = 0
@@ -197,6 +244,7 @@ class JobScanner:
         try:
             posting = self._job_parser.parse(snapshot.html, job_id, self._today())
         except JobExtractionError as error:
+            self._add_unreadable(job_id, "não pôde ser lida")
             self._handle_extraction_error(error)
             return
 
@@ -206,6 +254,10 @@ class JobScanner:
         self._save_page_if_workplace_is_missing(posting)
         self._record(posting)
         self._pacer.after_job(self._jobs_seen)
+
+    def _add_unreadable(self, job_id: str, failure: str) -> None:
+        self._unreadable.add(job_id)
+        self._search_problems.append(f"vaga {job_id} {failure}")
 
     def _save_page_if_external_link_is_missing(self, posting: JobPosting) -> None:
         """A vaga segue pendente com o link do LinkedIn; a página salva mostra se o botão mudou de layout."""
@@ -277,20 +329,35 @@ class JobScanner:
         self._consecutive_extraction_errors += 1
         logger.warning("%s Página salva em %s.", error, snapshot)
         if self._consecutive_extraction_errors >= self._settings.scan.max_consecutive_extraction_errors:
+            self._unreadable.forget()
             raise StopRun(
                 f"{self._consecutive_extraction_errors} páginas de vaga seguidas não foram reconhecidas; "
                 f"o layout do LinkedIn pode ter mudado. Última página salva em {snapshot}.",
             )
 
     def _handle_load_error(self, error: PageLoadError) -> None:
-        self._load_errors += 1
         self._consecutive_load_errors += 1
         logger.warning("%s Fica para a próxima execução.", error)
         if self._consecutive_load_errors >= self._settings.scan.max_consecutive_extraction_errors:
+            self._unreadable.forget()
             raise StopRun(
                 f"{self._consecutive_load_errors} páginas seguidas não carregaram; o LinkedIn ou a conexão "
                 f"podem estar fora do ar. Última: {error.url}",
             )
 
     def _result(self, status: ScanStatus, reason: str) -> ScanResult:
+        reason = " ".join([reason, *self._reading_notes()])
         return ScanResult(status=status, reason=reason, jobs_seen=self._jobs_seen, jobs_recorded=self._jobs_recorded)
+
+    def _reading_notes(self) -> list[str]:
+        """O que não foi lido nesta execução, para o motivo registrado não dar a entender que nada faltou."""
+        notes = []
+        if self._repeated_searches:
+            searches = " | ".join(self._repeated_searches)
+            notes.append(f"Buscas que não foram lidas inteiras e vão se repetir na mesma janela: {searches}.")
+        if self._abandoned_jobs:
+            notes.append(
+                f"Desisti das vagas que falharam em {UnreadableJobs.DAYS_BEFORE_GIVING_UP} dias diferentes, "
+                f"confira no LinkedIn: {', '.join(self._abandoned_jobs)}"
+            )
+        return notes

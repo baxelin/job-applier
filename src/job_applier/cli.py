@@ -44,6 +44,7 @@ from job_applier.storage.excel_report_writer import ExcelReportWriter
 from job_applier.storage.scan_run_repository import SqliteScanRunRepository
 from job_applier.storage.search_progress_repository import SqliteSearchProgressRepository
 from job_applier.storage.unknown_question_repository import SqliteUnknownQuestionRepository
+from job_applier.storage.unreadable_job_repository import SqliteUnreadableJobRepository
 from job_applier.stop_request import StopRequestWatcher
 from job_applier.termination import TerminationRequested, TerminationSignal
 from job_applier.web.answer_book_editor import AnswerBookEditor
@@ -266,6 +267,7 @@ class CommandLine:
             max_jobs=max_jobs,
             on_easy_apply_resume=on_easy_apply_resume,
             progress=SqliteSearchProgressRepository(self._database),
+            unreadable=SqliteUnreadableJobRepository(self._database),
         )
 
     def _rehearsal_command(self, max_jobs: int, retry_pending: bool) -> ScanCommand[LinkedInBrowser]:

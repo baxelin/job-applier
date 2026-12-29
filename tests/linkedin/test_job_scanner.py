@@ -18,6 +18,10 @@ from job_applier.storage.search_progress_repository import (
     SearchProgressRepository,
     SqliteSearchProgressRepository,
 )
+from job_applier.storage.unreadable_job_repository import (
+    SqliteUnreadableJobRepository,
+    UnreadableJobRepository,
+)
 from tests.factories import database_for, tracker_for
 from tests.linkedin.pages import current_job_page, job_page, search_page
 from tests.storage.conftest import application
@@ -30,9 +34,14 @@ class FakeBrowser(JobBrowser):
     """Simula o LinkedIn: páginas de busca (por número de página) e páginas de vaga (por id)."""
 
     def __init__(
-        self, search_pages: list[list[str | tuple[str, str, str]]], job_pages: dict[str, str], job_url: str | None = None
+        self,
+        search_pages: list[list[str | tuple[str, str, str]]],
+        job_pages: dict[str, str],
+        job_url: str | None = None,
+        search_text: str = "Vagas",
     ) -> None:
         self._search_pages = search_pages
+        self._search_text = search_text
         self._job_pages = job_pages
         self._job_url = job_url
         self.opened_jobs: list[str] = []
@@ -44,7 +53,7 @@ class FakeBrowser(JobBrowser):
         start = int(parse_qs(urlsplit(url).query).get("start", ["0"])[0])
         page = start // 25
         ids = self._search_pages[page] if page < len(self._search_pages) else []
-        return PageSnapshot(url=url, html=search_page(*ids), text="Vagas")
+        return PageSnapshot(url=url, html=search_page(*ids), text=self._search_text)
 
     def open_job(self, linkedin_id: str) -> PageSnapshot:
         self.opened_jobs.append(linkedin_id)
@@ -56,9 +65,28 @@ class FakeBrowser(JobBrowser):
         return Path(f"data/debug/{name}.html")
 
 
+class LateBrowser(FakeBrowser):
+    """A primeira abertura de cada página de busca listada em late_pages vem sem as vagas."""
+
+    def __init__(self, *args, late_pages: set[int], **options) -> None:
+        super().__init__(*args, **options)
+        self._late_pages = set(late_pages)
+
+    def open_search(self, url: str) -> PageSnapshot:
+        snapshot = super().open_search(url)
+        page = int(parse_qs(urlsplit(url).query).get("start", ["0"])[0]) // 25
+        if page in self._late_pages:
+            self._late_pages.remove(page)
+            return PageSnapshot(url=url, html=search_page(), text=snapshot.text)
+        return snapshot
+
+
 class FakePdfExporter:
     def export(self, html: str) -> bytes:
         return b"%PDF-fake"
+
+
+BROKEN_PAGE = "<html><body><h1>Layout novo</h1></body></html>"
 
 
 def dev_job(title: str = "Desenvolvedor Python Júnior") -> str:
@@ -76,7 +104,9 @@ def make_scanner(example_base_data, applications, tmp_path):
         browser: JobBrowser,
         max_jobs: int | None = None,
         progress: SearchProgressRepository | None = None,
+        unreadable: UnreadableJobRepository | None = None,
         now=lambda: NOW,
+        today=TODAY,
         **settings_changes,
     ) -> JobScanner:
         settings = example_base_data.settings.model_copy(
@@ -92,9 +122,10 @@ def make_scanner(example_base_data, applications, tmp_path):
             tracker_for(tmp_path),
             applications,
             Pacer(settings, sleep=lambda seconds: None),
-            today=lambda: TODAY,
+            today=lambda: today,
             max_jobs=max_jobs,
             progress=progress,
+            unreadable=unreadable,
             now=now,
         )
 
@@ -453,3 +484,135 @@ class TestJobScanner:
         assert "layout do LinkedIn pode ter mudado" in result.reason
         assert browser.snapshots == ["busca", "vaga-1", "vaga-3", "vaga-4"]
         assert result.jobs_seen == 1
+
+
+class TestSearchesThatWereNotFullyRead:
+    """A janela da busca só avança quando tudo foi lido; senão as vagas que falharam sumiriam sem aviso."""
+
+    @pytest.fixture
+    def progress(self, tmp_path) -> SearchProgressRepository:
+        return SqliteSearchProgressRepository(database_for(tmp_path))
+
+    @pytest.fixture
+    def unreadable(self, tmp_path) -> UnreadableJobRepository:
+        return SqliteUnreadableJobRepository(database_for(tmp_path))
+
+    @pytest.fixture
+    def last_completed(self, progress, example_base_data):
+        return lambda: progress.last_completed(example_base_data.settings.searches[0].key())
+
+    def test_first_page_without_jobs_keeps_the_window_and_says_why(self, make_scanner, progress, last_completed):
+        browser = FakeBrowser([[]], {})
+
+        result = make_scanner(browser, progress=progress).run()
+
+        assert last_completed() is None
+        assert result.status is ScanStatus.COMPLETED
+        assert "nenhuma vaga reconhecida" in result.reason
+        assert "mesma janela" in result.reason
+        assert browser.snapshots == ["busca", "busca-nao-reconhecida"]
+
+    def test_fewer_jobs_than_announced_is_an_unrecognized_layout(self, make_scanner, progress, last_completed):
+        """Com o card irreconhecível, sobra só o link da vaga aberta ao lado: uma vaga, e não zero."""
+        browser = FakeBrowser([["1"]], {"1": dev_job()}, search_text="Vagas\n99 + resultados\nBrasil")
+
+        result = make_scanner(browser, progress=progress).run()
+
+        assert last_completed() is None
+        assert "99 ou mais resultados" in result.reason and "layout" in result.reason
+        assert result.jobs_recorded == 1
+
+    def test_first_page_that_shows_the_jobs_late_is_read_again(self, make_scanner, progress, last_completed):
+        browser = LateBrowser([["1"]], {"1": dev_job()}, late_pages={0})
+
+        result = make_scanner(browser, progress=progress).run()
+
+        assert browser.opened_jobs == ["1"]
+        assert last_completed() == NOW
+        assert result.reason == "Todas as buscas foram percorridas."
+
+    def test_empty_page_after_a_full_one_is_confirmed_before_ending(self, make_scanner, progress, last_completed):
+        first_page = [str(number) for number in range(100, 125)]
+        pages = {job_id: dev_job(f"Dev {job_id} Júnior") for job_id in [*first_page, "200"]}
+        browser = LateBrowser([first_page, ["200"]], pages, late_pages={1})
+
+        make_scanner(browser, progress=progress).run()
+
+        assert browser.opened_jobs[-1] == "200"
+        assert last_completed() == NOW
+
+    def test_empty_page_after_a_full_one_is_the_end_when_confirmed(self, make_scanner, progress, last_completed):
+        first_page = [str(number) for number in range(100, 125)]
+        browser = FakeBrowser([first_page], {job_id: dev_job(f"Dev {job_id} Júnior") for job_id in first_page})
+
+        make_scanner(browser, progress=progress).run()
+
+        assert len(browser.searched_urls) == 3
+        assert last_completed() == NOW
+
+    def test_unreadable_job_keeps_the_window_and_is_named(self, make_scanner, progress, last_completed):
+        browser = FakeBrowser([["1", "2"]], {"1": BROKEN_PAGE, "2": dev_job()})
+
+        result = make_scanner(browser, progress=progress).run()
+
+        assert last_completed() is None
+        assert result.status is ScanStatus.COMPLETED
+        assert "vaga 1 não pôde ser lida" in result.reason
+
+    def test_job_that_did_not_load_is_named_in_the_reason(self, make_scanner, progress, last_completed):
+        class SlowBrowser(FakeBrowser):
+            def open_job(self, linkedin_id: str) -> PageSnapshot:
+                raise PageLoadError(JobPosting.url_for(linkedin_id), attempts=2)
+
+        result = make_scanner(SlowBrowser([["1"]], {}), progress=progress).run()
+
+        assert last_completed() is None
+        assert "vaga 1 não carregou" in result.reason
+
+    def test_unreadable_job_is_opened_once_per_run_and_holds_every_search_that_lists_it(
+        self, make_scanner, progress, example_base_data
+    ):
+        first = example_base_data.settings.searches[0]
+        second = first.model_copy(update={"keywords": "Outra busca"})
+        browser = FakeBrowser([["1", "2"]], {"1": BROKEN_PAGE, "2": dev_job()})
+
+        make_scanner(browser, progress=progress, searches=[first, second]).run()
+
+        assert browser.opened_jobs == ["1", "2"]
+        assert progress.last_completed(first.key()) is None
+        assert progress.last_completed(second.key()) is None
+
+    def test_job_unreadable_on_three_days_stops_holding_the_search(
+        self, make_scanner, progress, unreadable, last_completed
+    ):
+        def run_on(day: date):
+            browser = FakeBrowser([["1"]], {"1": BROKEN_PAGE})
+            result = make_scanner(browser, progress=progress, unreadable=unreadable, today=day).run()
+            return browser.opened_jobs, result.reason
+
+        for days in range(3):
+            opened, _ = run_on(TODAY + timedelta(days=days))
+            assert opened == ["1"]
+            assert last_completed() is None
+        opened, reason = run_on(TODAY + timedelta(days=3))
+
+        assert opened == []
+        assert last_completed() == NOW
+        assert "Desisti" in reason and JobPosting.url_for("1") in reason
+
+    def test_repeating_on_the_same_day_does_not_give_up(self, make_scanner, progress, unreadable, last_completed):
+        for _ in range(5):
+            browser = FakeBrowser([["1"]], {"1": BROKEN_PAGE})
+            make_scanner(browser, progress=progress, unreadable=unreadable).run()
+
+        assert browser.opened_jobs == ["1"]
+        assert last_completed() is None
+
+    def test_failures_of_a_new_layout_are_not_blamed_on_the_jobs(self, make_scanner, unreadable, example_base_data):
+        scan = example_base_data.settings.scan.model_copy(update={"max_consecutive_extraction_errors": 2})
+        browser = FakeBrowser([["1", "2", "3"]], {"1": BROKEN_PAGE, "2": BROKEN_PAGE})
+
+        result = make_scanner(browser, unreadable=unreadable, scan=scan).run()
+
+        assert "layout do LinkedIn pode ter mudado" in result.reason
+        assert unreadable.failed_days("1") == unreadable.failed_days("2") == 0

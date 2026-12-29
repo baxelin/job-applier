@@ -66,8 +66,8 @@ class TestDatabase:
             version = connection.execute("PRAGMA user_version").fetchone()[0]
             tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
 
-        assert version == 8
-        assert {"job_applications", "unknown_questions", "scan_runs"} <= tables
+        assert version == 9
+        assert {"job_applications", "unknown_questions", "scan_runs", "unreadable_jobs"} <= tables
 
     def test_migrates_a_version_1_database_keeping_its_data(self, tmp_path):
         path = tmp_path / "antigo.db"
@@ -152,3 +152,27 @@ class TestDatabase:
                 " 'candidatura_simplificada', 'cv_gerado', '2026-12-28T10:00:00', '2026-12-28T10:00:00');"
                 "PRAGMA user_version = 7;"
             )
+
+    def test_version_8_keeps_every_table_when_it_gains_the_unreadable_jobs(self, tmp_path):
+        path = tmp_path / "versao-8.db"
+        self._create_version_7(path)
+        with closing(sqlite3.connect(path)) as connection:
+            connection.executescript(
+                f"{Database._MIGRATIONS[7]}"
+                "INSERT INTO search_progress VALUES ('dev|SP||', '2026-12-28T10:00:00');"
+                "INSERT INTO scan_runs (started_at, status, jobs_seen, jobs_recorded)"
+                " VALUES ('2026-12-28T10:00:00', 'concluida', 1, 1);"
+                "PRAGMA user_version = 8;"
+            )
+            before = self._contents(connection)
+
+        with Database(path).connect() as connection:
+            after = self._contents(connection)
+
+        assert after.pop("unreadable_jobs") == []
+        assert after == before
+
+    @staticmethod
+    def _contents(connection) -> dict[str, list[tuple]]:
+        names = [row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
+        return {name: [tuple(row) for row in connection.execute(f"SELECT * FROM {name}")] for name in names}

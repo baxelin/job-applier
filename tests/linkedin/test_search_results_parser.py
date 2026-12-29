@@ -50,3 +50,13 @@ class TestCurrentLayoutSearchResults:
         [card] = SearchResultsParser().cards(current_search_page(("7", "Desenvolvedor Python Sênior", "Empresa X")))
 
         assert card.title == "Desenvolvedor Python Sênior"
+
+
+class TestAnnouncedResults:
+    def test_reads_the_count_the_person_sees(self):
+        assert SearchResultsParser().announced_results("Redefinir\n99 + resultados\nBrasil") == 99
+
+    def test_ignores_the_word_inside_other_texts(self):
+        text = "Esses resultados foram úteis?\nAtingimos 30 resultados estratégicos por ano"
+
+        assert SearchResultsParser().announced_results(text) is None

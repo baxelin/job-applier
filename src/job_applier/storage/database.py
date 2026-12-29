@@ -123,6 +123,14 @@ class Database:
             OR notes LIKE 'Não consegui clicar em ''Submit application''%'
         );
         """,
+        # 9: vagas cuja página não pôde ser lida (em dias diferentes) deixam de segurar a busca
+        """
+        CREATE TABLE unreadable_jobs (
+            linkedin_id TEXT PRIMARY KEY,
+            failed_days INTEGER NOT NULL,
+            last_failed_on TEXT NOT NULL
+        );
+        """,
     )
 
     def __init__(self, path: Path) -> None:
