@@ -2,31 +2,42 @@ import logging
 import random
 import time
 from abc import ABC, abstractmethod
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from types import TracebackType
 from typing import Self
 
 from playwright.sync_api import BrowserContext, Page, Playwright, sync_playwright
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
-from job_applier.linkedin.easy_apply_form import ApplicationForm, EasyApplyForm, EasyApplyUnavailableError
+from job_applier.linkedin.easy_apply_form import ApplicationForm, EasyApplyForm, EasyApplyFormError, EasyApplyUnavailableError
 from job_applier.linkedin.page_snapshot import PageSnapshot
+from job_applier.linkedin.run_stop import StopRun
 from job_applier.models.job_posting import JobPosting
 
 logger = logging.getLogger(__name__)
 
 
 class PageLoadError(Exception):
-    """A página não carregou nem depois de tentar de novo: LinkedIn ou conexão lentos naquele momento.
+    """A página não carregou nem depois de tentar de novo: LinkedIn ou conexão lentos ou fora do ar naquele momento.
 
     Não diz nada sobre a vaga: quem abriu a página deixa a vaga para a próxima execução.
     """
 
-    def __init__(self, url: str, attempts: int) -> None:
-        super().__init__(f"A página não carregou em {attempts} tentativas: {url}")
+    def __init__(self, url: str, attempts: int, cause: str = "") -> None:
+        detail = f" ({cause})" if cause else ""
+        super().__init__(f"A página não carregou em {attempts} tentativa(s){detail}: {url}")
         self.url = url
+
+
+class BrowserClosedError(StopRun):
+    """O navegador fechou ou caiu. Nenhuma outra página abriria: a execução para e as vagas seguem como estavam."""
+
+    def __init__(self) -> None:
+        super().__init__("O navegador foi fechado ou parou de funcionar. Rode de novo para continuar de onde parou.")
 
 
 class JobPageBrowser(ABC):
@@ -34,7 +45,8 @@ class JobPageBrowser(ABC):
 
     @abstractmethod
     def open_job(self, linkedin_id: str) -> PageSnapshot:
-        """Abre a página de uma vaga; lança PageLoadError se ela não carregar."""
+        """Abre a página de uma vaga; lança PageLoadError se ela não carregar e BrowserClosedError se o
+        navegador não estiver mais aberto."""
 
     @abstractmethod
     def save_snapshot(self, name: str) -> Path:
@@ -47,7 +59,7 @@ class JobBrowser(JobPageBrowser):
     @abstractmethod
     def open_search(self, url: str) -> PageSnapshot:
         """Abre uma página de busca e rola a lista para carregar todas as vagas; lança PageLoadError se ela
-        não carregar."""
+        não carregar e BrowserClosedError se o navegador não estiver mais aberto."""
 
 
 class ApplicationBrowser(JobPageBrowser):
@@ -55,7 +67,12 @@ class ApplicationBrowser(JobPageBrowser):
 
     @abstractmethod
     def open_application_form(self) -> ApplicationForm:
-        """Abre o formulário da vaga aberta; lança EasyApplyUnavailableError se ela não oferecer um."""
+        """Abre o formulário da vaga aberta; lança EasyApplyUnavailableError se ela não oferecer um e
+        EasyApplyFormError se ele existir, mas não abrir."""
+
+    @abstractmethod
+    def ensure_open(self) -> None:
+        """Lança BrowserClosedError se o navegador fechou: uma falha com ele fechado não é culpa da vaga."""
 
 
 class LinkedInBrowser(JobBrowser, ApplicationBrowser):
@@ -72,6 +89,7 @@ class LinkedInBrowser(JobBrowser, ApplicationBrowser):
     _SESSION_COOKIE_URL = "https://www.linkedin.com"
     _CONTENT_TIMEOUT_MS = 15_000
     _NAVIGATION_ATTEMPTS = 2
+    _RETRY_WAIT_MS = 3_000
     _JOB_DESCRIPTION = (
         "xpath=//*[@data-testid='expandable-text-box']"
         "[preceding::h2[1][normalize-space()='Sobre a vaga' or normalize-space()='About the job']]"
@@ -140,9 +158,17 @@ class LinkedInBrowser(JobBrowser, ApplicationBrowser):
         self, exc_type: type[BaseException] | None, exc: BaseException | None, traceback: TracebackType | None
     ) -> None:
         if self._context:
-            self._context.close()
+            self._close_quietly(self._context.close)
         if self._playwright:
-            self._playwright.stop()
+            self._close_quietly(self._playwright.stop)
+
+    @staticmethod
+    def _close_quietly(close: Callable[[], None]) -> None:
+        """Com o navegador já morto, fechar pode falhar: isso não pode esconder o resultado da execução."""
+        try:
+            close()
+        except Exception as error:
+            logger.warning("O navegador não fechou direito: %r", error)
 
     def open(self, url: str, wait_for: str = "body") -> PageSnapshot:
         self._go_to(url)
@@ -150,42 +176,77 @@ class LinkedInBrowser(JobBrowser, ApplicationBrowser):
         return self._snapshot()
 
     def open_search(self, url: str) -> PageSnapshot:
-        self.open(url, wait_for=f"{self._SEARCH_CARD}, a[href*='/jobs/view/']")
-        page = self._current_page()
-        for _ in range(self._scroll_steps):
-            page.evaluate(self._SCROLL_DOWN_SCRIPT, self._SEARCH_CARD)
-            page.wait_for_timeout(random.randint(*self._SCROLL_PAUSE_MS))
-        return self._snapshot()
+        with self._reading(url):
+            self.open(url, wait_for=f"{self._SEARCH_CARD}, a[href*='/jobs/view/']")
+            page = self._current_page()
+            for _ in range(self._scroll_steps):
+                page.evaluate(self._SCROLL_DOWN_SCRIPT, self._SEARCH_CARD)
+                page.wait_for_timeout(random.randint(*self._SCROLL_PAUSE_MS))
+            return self._snapshot()
 
     def open_job(self, linkedin_id: str) -> PageSnapshot:
-        self._go_to(self._job_url_for(linkedin_id))
-        if self._scroll_until_description_appears():
-            self._wait_for_description_to_finish()
-        else:
-            logger.info("A descrição da vaga não apareceu a tempo: %s", self._current_page().url)
-        return self._snapshot()
+        url = self._job_url_for(linkedin_id)
+        with self._reading(url):
+            self._go_to(url)
+            if self._scroll_until_description_appears():
+                self._wait_for_description_to_finish()
+            else:
+                logger.info("A descrição da vaga não apareceu a tempo: %s", self._current_page().url)
+            return self._snapshot()
+
+    @contextmanager
+    def _reading(self, url: str) -> Iterator[None]:
+        """A página que abre e falha durante a leitura (conexão que cai no meio) também não carregou."""
+        try:
+            yield
+        except PlaywrightError as error:
+            self.ensure_open()
+            raise PageLoadError(url, attempts=1, cause=self._first_line(error)) from error
+
+    def ensure_open(self) -> None:
+        """Só uma chamada à página revela o Firefox que morreu: page.is_closed() continua falso até lá."""
+        page = self._current_page()
+        try:
+            page.wait_for_timeout(1)
+        except Exception as error:
+            raise BrowserClosedError from error
 
     def open_application_form(self) -> ApplicationForm:
-        if not self._appears(self._EASY_APPLY_BUTTON, self._EASY_APPLY_BUTTON_WAIT_MS):
-            raise EasyApplyUnavailableError("A vaga não mostra o botão de Candidatura Simplificada.")
         page = self._current_page()
-        page.locator(self._EASY_APPLY_BUTTON).first.click()
-        form = EasyApplyForm(page)
-        form.wait_until_ready()
+        try:
+            if not self._appears(self._EASY_APPLY_BUTTON, self._EASY_APPLY_BUTTON_WAIT_MS):
+                raise EasyApplyUnavailableError("A vaga não mostra o botão de Candidatura Simplificada.")
+            page.locator(self._EASY_APPLY_BUTTON).first.click()
+            form = EasyApplyForm(page)
+            form.wait_until_ready()
+        except PlaywrightError as error:
+            raise EasyApplyFormError(f"Não consegui abrir o formulário: {self._first_line(error)}") from error
         return form
 
     def _go_to(self, url: str) -> None:
-        """De vez em quando o LinkedIn demora mais que o limite para responder; na maioria das vezes, a
-        segunda tentativa carrega. Se nem ela carregar, PageLoadError deixa quem chamou seguir em frente."""
+        """De vez em quando o LinkedIn demora mais que o limite para responder, ou a conexão oscila; na maioria
+        das vezes, a segunda tentativa carrega. A queda de conexão falha na hora, por isso a espera entre as duas.
+        Se nem ela carregar, PageLoadError deixa quem chamou seguir em frente."""
+        page = self._current_page()
+        cause = ""
         for attempt in range(1, self._NAVIGATION_ATTEMPTS + 1):
             try:
-                self._current_page().goto(url, wait_until="domcontentloaded")
+                if attempt > 1:
+                    page.wait_for_timeout(self._RETRY_WAIT_MS)
+                page.goto(url, wait_until="domcontentloaded")
                 return
-            except PlaywrightTimeoutError:
+            except PlaywrightError as error:
+                self.ensure_open()
+                cause = self._first_line(error)
                 logger.warning(
-                    "A página não carregou a tempo (tentativa %d de %d): %s", attempt, self._NAVIGATION_ATTEMPTS, url
+                    "A página não carregou (tentativa %d de %d): %s (%s)", attempt, self._NAVIGATION_ATTEMPTS, url, cause
                 )
-        raise PageLoadError(url, self._NAVIGATION_ATTEMPTS)
+        raise PageLoadError(url, self._NAVIGATION_ATTEMPTS, cause)
+
+    @staticmethod
+    def _first_line(error: PlaywrightError) -> str:
+        """Sem o "Call log" que o Playwright acrescenta nas linhas seguintes."""
+        return error.message.partition("\n")[0]
 
     def _scroll_until_description_appears(self) -> bool:
         """Na mesma versão do site, a descrição ora já vem pronta, ora nasce como esqueleto vazio que só
@@ -221,9 +282,19 @@ class LinkedInBrowser(JobBrowser, ApplicationBrowser):
         base = self._snapshots_dir / f"{datetime.now():%Y-%m-%d_%H-%M-%S}_{name}"
         page = self._current_page()
         html_path = base.with_suffix(".html")
-        html_path.write_text(page.content(), encoding="utf-8")
-        page.screenshot(path=base.with_suffix(".png"), full_page=True)
+        html_path.write_text(self._content_for_diagnosis(page), encoding="utf-8")
+        try:
+            page.screenshot(path=base.with_suffix(".png"), full_page=True)
+        except PlaywrightError as error:
+            logger.warning("Não consegui salvar o print de %s: %s", name, self._first_line(error))
         return html_path
+
+    def _content_for_diagnosis(self, page: Page) -> str:
+        """O diagnóstico é melhor esforço: uma página ilegível não pode virar outro erro por cima do primeiro."""
+        try:
+            return page.content()
+        except PlaywrightError as error:
+            return f"Não consegui ler a página: {self._first_line(error)}"
 
     def is_logged_in(self) -> bool:
         self.open(self._FEED_URL)

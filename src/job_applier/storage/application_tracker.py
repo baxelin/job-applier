@@ -20,6 +20,8 @@ class ApplicationTracker:
         "Envio iniciado, sem confirmação: conferir no LinkedIn se a candidatura foi enviada. O robô não repete esta vaga."
     )
 
+    _ATTEMPT_LABEL = "[Última tentativa]"
+
     def __init__(
         self,
         applications: ApplicationRepository,
@@ -83,6 +85,22 @@ class ApplicationTracker:
 
     def record_failure(self, application: JobApplication, reason: str) -> None:
         self._update_status(application, ApplicationStatus.FAILED, reason)
+
+    def record_attempt(self, application: JobApplication, reason: str) -> None:
+        """Anota por que a tentativa não deu certo sem tirar a vaga da fila.
+
+        A data da última mudança fica como está: é por ela que o resumo do dia sabe quais perguntas ainda travam a
+        vaga. A anotação vai depois do que já havia e troca a da tentativa anterior, para não crescer sem fim.
+        """
+        previous = (application.notes or "").partition(self._ATTEMPT_LABEL)[0].strip()
+        attempt = f"{self._ATTEMPT_LABEL} {self._moment():%d/%m/%Y %H:%M}: {reason}"
+        self._applications.update_notes(application.job_key, f"{previous} {attempt}".strip())
+
+    def record_restored_resume(self, application: JobApplication, path: Path) -> JobApplication:
+        """Aponta a vaga para o PDF gerado no lugar do que sumiu e a devolve atualizada."""
+        resume_path = self._relative_to_project(path)
+        self._applications.update_resume(application.job_key, resume_path)
+        return application.model_copy(update={"resume_path": resume_path})
 
     def refresh_report(self) -> None:
         """Recria a planilha; lança SpreadsheetLockedError se ela estiver aberta no Excel."""

@@ -102,7 +102,10 @@ class ChromiumPdfExporter(PdfExporter):
 
     def export(self, html: str) -> bytes:
         with ThreadPoolExecutor(max_workers=1) as executor:
-            return executor.submit(self._print, self._assets.embed(html)).result()
+            try:
+                return executor.submit(self._print, self._assets.embed(html)).result()
+            except PlaywrightError as error:
+                raise PdfExportError(f"O navegador não conseguiu gerar o PDF do CV: {error.message}") from error
 
     def _print(self, html: str) -> bytes:
         with sync_playwright() as playwright:

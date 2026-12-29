@@ -317,7 +317,9 @@ class CommandLine:
         return (
             browser,
             EasyApplyFiller(answerer, pacer),
-            ResumeUploadFileLoader(self._project_root, base_data.resume.contact),
+            ResumeUploadFileLoader(
+                self._project_root, base_data.resume.contact, self._resume_generator(base_data)
+            ),
             tracker,
             SqliteApplicationRepository(self._database),
             pacer,

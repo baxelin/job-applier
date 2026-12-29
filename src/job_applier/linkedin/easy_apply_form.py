@@ -73,11 +73,11 @@ class ApplicationForm(ABC):
 
     @abstractmethod
     def save_screenshot(self, path: Path) -> None:
-        """Salva um print da tela atual, com o formulário inteiro visível."""
+        """Salva um print da tela atual, com o formulário inteiro visível; lança EasyApplyFormError se falhar."""
 
     @abstractmethod
     def page_snapshot(self) -> PageSnapshot:
-        """A página atual, para a verificação de captcha, logout ou bloqueio."""
+        """A página atual, para a verificação de captcha, logout ou bloqueio; lança EasyApplyFormError se falhar."""
 
 
 class EasyApplyForm(ApplicationForm):
@@ -249,6 +249,12 @@ class EasyApplyForm(ApplicationForm):
         O modal ocupa uma fração da altura da janela, então ela precisa ser maior que o formulário.
         """
         path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            self._take_screenshot(path)
+        except PlaywrightError as error:
+            raise EasyApplyFormError(f"Não consegui salvar o print: {error.message}") from error
+
+    def _take_screenshot(self, path: Path) -> None:
         if not self._page.locator(self._DIALOG).count():
             self._page.screenshot(path=path)
             return
@@ -263,7 +269,10 @@ class EasyApplyForm(ApplicationForm):
         self._page.set_viewport_size(size)
 
     def page_snapshot(self) -> PageSnapshot:
-        return PageSnapshot(url=self._page.url, html=self._page.content(), text=self._page.inner_text("body"))
+        try:
+            return PageSnapshot(url=self._page.url, html=self._page.content(), text=self._page.inner_text("body"))
+        except PlaywrightError as error:
+            raise EasyApplyFormError(f"Não consegui ler a página: {error.message}") from error
 
     def _settled_step(self, is_expected: Callable[[EasyApplyStep], bool]) -> EasyApplyStep | None:
         """Espera a tela esperada e confere de novo: o conteúdo do modal também chega em partes."""

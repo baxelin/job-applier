@@ -17,7 +17,8 @@ from job_applier.linkedin.session_guard import SessionBlockedError, SessionGuard
 from job_applier.matching.location_policy import LocationPolicy
 from job_applier.models.job_application import JobApplication, ScanStatus
 from job_applier.models.job_posting import JobPosting
-from job_applier.resume.resume_upload_file import ResumeUploadFileLoader
+from job_applier.resume.pdf_exporter import PdfExportError
+from job_applier.resume.resume_upload_file import MissingResumeError, ResumeUploadFile, ResumeUploadFileLoader
 from job_applier.storage.application_repository import ApplicationRepository
 from job_applier.storage.application_tracker import ApplicationTracker
 
@@ -33,6 +34,9 @@ class EasyApplyRun(ABC):
     Vaga encerrada é ignorada sem contar como falha: vagas antigas na fila encerram com frequência, e isso
     não diz nada sobre o layout. Vaga cuja página não carrega continua na fila, com o mesmo status, para a
     próxima execução.
+
+    A falha de uma vaga fica registrada nela e a fila segue. Já o navegador fechado encerra a execução, e a vaga
+    em andamento não leva a culpa (BrowserClosedError). O PDF que sumiu do histórico é gerado de novo.
     """
 
     PENDING = "com pergunta sem resposta"
@@ -152,20 +156,41 @@ class EasyApplyRun(ABC):
             self._handle_unwanted(application, reason)
             return
         try:
+            application, resume = self._with_resume(application)
+        except MissingResumeError as error:
+            self._handle_missing_resume(application, error)
+            return
+        except PdfExportError as error:
+            self._keep_in_queue(application, self.FAILED, str(error), likely_cause=str(error))
+            return
+        try:
             form = self._browser.open_application_form()
         except EasyApplyUnavailableError as error:
             self._handle_unavailable(application, job_id, str(error))
             return
+        except EasyApplyFormError as error:
+            self._handle_form_not_opened(application, job_id, str(error))
+            return
 
         evidence = self._evidence_for(application)
-        outcome = self._filler.fill(form, application, self._resumes.load(application), evidence)
+        outcome = self._filler.fill(form, application, resume, evidence)
         if outcome.status is FillStatus.READY_TO_SUBMIT:
             self._finish(form, application, evidence)
             return
         if outcome.status is FillStatus.FAILED:
+            self._browser.ensure_open()
             self._browser.save_snapshot(f"{self._SNAPSHOT_PREFIX}-{job_id}")
         self._discard(form, job_id)
         self._record_unfinished(application, outcome, evidence)
+
+    def _with_resume(self, application: JobApplication) -> tuple[JobApplication, ResumeUploadFile]:
+        """O CV da vaga; se o PDF sumiu do histórico, gera outro com a descrição guardada e atualiza a vaga."""
+        try:
+            return application, self._resumes.load(application)
+        except MissingResumeError as error:
+            logger.warning("%s - %s: %s Gerando de novo.", application.company, application.title, error)
+        restored = self._tracker.record_restored_resume(application, self._resumes.regenerate(application))
+        return restored, self._resumes.load(restored)
 
     def _discard(self, form: ApplicationForm, job_id: str) -> None:
         """Fecha sem enviar. Se o modal não fechar, a vaga segue com o resultado que teve e a execução continua:
@@ -202,11 +227,31 @@ class EasyApplyRun(ABC):
         self._tracker.record_unavailable(application, reason)
         self._count_failure(self.UNAVAILABLE, snapshot)
 
+    def _handle_form_not_opened(self, application: JobApplication, job_id: str, reason: str) -> None:
+        self._browser.ensure_open()
+        snapshot = self._browser.save_snapshot(f"{self._SNAPSHOT_PREFIX}-{job_id}")
+        logger.warning("%s - %s: %s Página salva em %s.", application.company, application.title, reason, snapshot)
+        self._tracker.record_failure(application, reason)
+        self._count_failure(self.FAILED, snapshot)
+
+    def _handle_missing_resume(self, application: JobApplication, error: MissingResumeError) -> None:
+        logger.warning("%s - %s: %s", application.company, application.title, error)
+        self._tracker.record_failure(application, str(error))
+        self._register_failure(self.FAILED, "os PDFs dos CVs podem ter sido apagados ou movidos.")
+
     def _handle_not_loaded(self, application: JobApplication, error: PageLoadError) -> None:
-        logger.warning("%s - %s: %s Fica para a próxima execução.", application.company, application.title, error)
-        self._register_failure(
-            self.NOT_LOADED, f"o LinkedIn ou a conexão podem estar fora do ar. Última página: {error.url}"
+        self._keep_in_queue(
+            application,
+            self.NOT_LOADED,
+            str(error),
+            likely_cause=f"o LinkedIn ou a conexão podem estar fora do ar. Última página: {error.url}",
         )
+
+    def _keep_in_queue(self, application: JobApplication, tally: str, reason: str, likely_cause: str) -> None:
+        """A causa não é da vaga: ela guarda o motivo e continua na fila, com o mesmo status."""
+        logger.warning("%s - %s: %s Fica para a próxima execução.", application.company, application.title, reason)
+        self._tracker.record_attempt(application, reason)
+        self._register_failure(tally, likely_cause)
 
     def _record_unfinished(self, application: JobApplication, outcome: FillOutcome, evidence: RehearsalEvidence) -> None:
         if outcome.status is FillStatus.UNKNOWN_QUESTIONS:

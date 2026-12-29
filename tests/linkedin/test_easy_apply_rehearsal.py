@@ -6,13 +6,16 @@ from openpyxl import load_workbook
 
 from job_applier.answering.form_answerer import FormAnswerer
 from job_applier.linkedin.easy_apply_filler import EasyApplyFiller
-from job_applier.linkedin.easy_apply_form import ApplicationForm, EasyApplyUnavailableError
+from job_applier.linkedin.easy_apply_form import ApplicationForm, EasyApplyFormError, EasyApplyUnavailableError
 from job_applier.linkedin.easy_apply_rehearsal import EasyApplyRehearsal
-from job_applier.linkedin.linkedin_browser import ApplicationBrowser, PageLoadError
+from job_applier.linkedin.linkedin_browser import ApplicationBrowser, BrowserClosedError, PageLoadError
 from job_applier.linkedin.pacer import Pacer
 from job_applier.linkedin.page_snapshot import PageSnapshot
 from job_applier.models.job_application import ApplicationStatus, ScanStatus
 from job_applier.models.job_posting import JobPosting
+from job_applier.resume.pdf_exporter import PdfExportError
+from job_applier.resume.resume_archive import ResumeArchive
+from job_applier.resume.resume_generator import ResumeGenerator
 from job_applier.resume.resume_upload_file import ResumeUploadFileLoader
 from job_applier.storage.application_repository import SqliteApplicationRepository
 from tests.factories import database_for, tracker_for
@@ -42,10 +45,16 @@ class FakeApplicationBrowser(ApplicationBrowser):
         self._closed = closed
         self._not_loading = not_loading
         self._current = ""
+        self.is_open = True
         self.opened_jobs: list[str] = []
         self.snapshots: list[str] = []
 
+    def ensure_open(self) -> None:
+        if not self.is_open:
+            raise BrowserClosedError
+
     def open_job(self, linkedin_id: str) -> PageSnapshot:
+        self.ensure_open()
         self._current = linkedin_id
         self.opened_jobs.append(linkedin_id)
         if linkedin_id in self._not_loading:
@@ -71,7 +80,7 @@ def applications(tmp_path) -> SqliteApplicationRepository:
 
 @pytest.fixture
 def save_job(applications, tmp_path):
-    def save(job_id: str, fit: int = 80, location: str = "São Paulo") -> None:
+    def save(job_id: str, fit: int = 80, location: str = "São Paulo", **changes) -> None:
         resume = tmp_path / "data" / "cvs" / f"cv-{job_id}.pdf"
         resume.parent.mkdir(parents=True, exist_ok=True)
         resume.write_bytes(b"%PDF-fake")
@@ -83,14 +92,37 @@ def save_job(applications, tmp_path):
                 fit_percentage=fit,
                 resume_path=f"data/cvs/cv-{job_id}.pdf",
                 location=location,
+                **changes,
             )
         )
 
     return save
 
 
+class FakePdfExporter:
+    """Exportador em memória; com broken, imita a máquina sem navegador para gerar o PDF."""
+
+    def __init__(self, broken: bool = False) -> None:
+        self._broken = broken
+
+    def export(self, html: str) -> bytes:
+        if self._broken:
+            raise PdfExportError("Nenhum navegador para gerar o PDF do CV.")
+        return b"%PDF-novo"
+
+
 @pytest.fixture
-def make_rehearsal(example_base_data, applications, tmp_path):
+def make_loader(example_base_data, tmp_path):
+    def build(broken_exporter: bool = False) -> ResumeUploadFileLoader:
+        exporter = FakePdfExporter(broken_exporter)
+        generator = ResumeGenerator(example_base_data, ResumeArchive(tmp_path / "data" / "cvs"), exporter=exporter)
+        return ResumeUploadFileLoader(tmp_path, example_base_data.resume.contact, generator)
+
+    return build
+
+
+@pytest.fixture
+def make_rehearsal(example_base_data, applications, tmp_path, make_loader):
     def build(
         browser: ApplicationBrowser, max_jobs: int | None = None, max_failures: int = 3, retry_pending: bool = False
     ) -> EasyApplyRehearsal:
@@ -99,7 +131,7 @@ def make_rehearsal(example_base_data, applications, tmp_path):
         return EasyApplyRehearsal(
             browser,
             EasyApplyFiller(FormAnswerer(data.answer_book, data.resume, data.glossary), pacer),
-            ResumeUploadFileLoader(tmp_path, data.resume.contact),
+            make_loader(),
             tracker_for(tmp_path),
             applications,
             pacer,

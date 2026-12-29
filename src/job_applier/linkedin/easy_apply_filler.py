@@ -1,5 +1,7 @@
+import logging
 from dataclasses import dataclass
 from enum import Enum, auto
+from pathlib import Path
 
 from job_applier.answering.form_answerer import FormAnswerer
 from job_applier.linkedin.easy_apply_form import ApplicationForm, EasyApplyFormError
@@ -10,6 +12,8 @@ from job_applier.linkedin.session_guard import SessionGuard
 from job_applier.models.form_field import FieldAnswer, FormField
 from job_applier.models.job_application import JobApplication
 from job_applier.resume.resume_upload_file import ResumeUploadFile
+
+logger = logging.getLogger(__name__)
 
 
 class FillStatus(Enum):
@@ -81,7 +85,7 @@ class EasyApplyFiller:
             self._answer_fields(form, step, application, evidence, screen)
             resume_uploaded = self._upload_resume(form, step, resume, evidence) or resume_uploaded
             step = self._verified_step(form)
-            form.save_screenshot(evidence.screenshot_path(screen))
+            self._save_screenshot(form, evidence.screenshot_path(screen))
             if step.action is StepAction.SUBMIT_REACHED:
                 self._ensure_resume_is_attached(step, resume, resume_uploaded)
                 return
@@ -118,8 +122,16 @@ class EasyApplyFiller:
             return
         for field in unknown:
             evidence.record_unknown(field)
-        form.save_screenshot(evidence.screenshot_path(screen))
+        EasyApplyFiller._save_screenshot(form, evidence.screenshot_path(screen))
         raise _StopFilling(FillOutcome(FillStatus.UNKNOWN_QUESTIONS, unknown_fields=tuple(unknown)))
+
+    @staticmethod
+    def _save_screenshot(form: ApplicationForm, path: Path) -> None:
+        """O print é só registro: se ele falhar, a candidatura continua."""
+        try:
+            form.save_screenshot(path)
+        except EasyApplyFormError as error:
+            logger.warning("%s", error)
 
     def _upload_resume(
         self, form: ApplicationForm, step: EasyApplyStep, resume: ResumeUploadFile, evidence: RehearsalEvidence

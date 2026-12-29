@@ -3,7 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from job_applier.linkedin.linkedin_browser import LinkedInBrowser, PageLoadError
+from job_applier.linkedin.easy_apply_form import EasyApplyFormError
+from job_applier.linkedin.linkedin_browser import BrowserClosedError, LinkedInBrowser, PageLoadError
 from job_applier.linkedin.search_results_parser import SearchResultsParser
 from tests.linkedin.pages import job_page
 
@@ -187,6 +188,52 @@ class TestLinkedInBrowser:
                 browser.open_job("77")
 
         assert error.value.url == silent_server
+
+    @pytest.mark.parametrize("address", ["http://127.0.0.1:9/", "http://sem-conexao.invalid/"], ids=["recusada", "dns"])
+    def test_connection_failure_is_a_page_load_error_and_the_next_page_opens(self, tmp_path, browser, monkeypatch, address):
+        monkeypatch.setattr(LinkedInBrowser, "_RETRY_WAIT_MS", 50)
+        browser._job_url_for = lambda _: address
+
+        with pytest.raises(PageLoadError) as job_error:
+            browser.open_job("77")
+        with pytest.raises(PageLoadError):
+            browser.open_search(address)
+
+        assert job_error.value.url == address
+        assert "Desenvolvedor" in browser.open(local_page(tmp_path, "vaga.html", job_page())).text
+
+    def test_failure_while_reading_the_page_is_a_page_load_error(self, tmp_path, browser, monkeypatch):
+        page = local_page(tmp_path, "vaga.html", job_page())
+        browser._job_url_for = lambda _: page
+        monkeypatch.setattr(browser, "_snapshot", lambda: browser._current_page().evaluate("naoExiste()"))
+
+        with pytest.raises(PageLoadError):
+            browser.open_job("77")
+
+    def test_closed_browser_is_not_a_page_that_did_not_load(self, tmp_path, browser):
+        page = local_page(tmp_path, "vaga.html", job_page())
+        browser._job_url_for = lambda _: page
+        browser.ensure_open()
+        browser._context.close()
+
+        for action in (lambda: browser.open_job("77"), lambda: browser.open_search(page), browser.ensure_open):
+            with pytest.raises(BrowserClosedError):
+                action()
+
+    def test_click_that_fails_to_open_the_form_is_a_form_error(self, tmp_path, browser, monkeypatch):
+        browser.open(local_page(
+            tmp_path, "vaga.html",
+            '<div style="position:fixed;inset:0;z-index:9"></div><button aria-label="Easy Apply">Apply</button>',
+        ))
+        browser._context.set_default_timeout(500)
+
+        with pytest.raises(EasyApplyFormError, match="Não consegui abrir o formulário"):
+            browser.open_application_form()
+
+    def test_snapshot_of_a_closed_browser_says_why_it_is_empty(self, browser):
+        browser._context.close()
+
+        assert "Não consegui ler a página" in browser.save_snapshot("bloqueio").read_text(encoding="utf-8")
 
     def test_saves_html_and_screenshot_for_diagnosis(self, browser, tmp_path):
         browser.open(local_page(tmp_path, "vaga.html", job_page()))

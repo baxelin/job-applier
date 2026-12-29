@@ -80,6 +80,7 @@ class EasyApplySubmission(EasyApplyRun):
             self._count_failure(self.FAILED, evidence.folder)
             return
         except EasyApplyFormError as error:
+            self._browser.ensure_open()
             self._discard(form, job_id)
             self._tracker.record_failure(application, str(error))
             evidence.record_result(f"erro ao enviar: {error}")

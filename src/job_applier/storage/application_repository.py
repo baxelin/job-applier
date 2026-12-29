@@ -64,6 +64,14 @@ class ApplicationRepository(ABC):
     def update_status(self, job_key: str, status: ApplicationStatus, notes: str | None, updated_at: datetime) -> None:
         """Muda a situação da vaga e registra o motivo em observações."""
 
+    @abstractmethod
+    def update_notes(self, job_key: str, notes: str) -> None:
+        """Troca só as observações: a situação e a data da última mudança continuam as mesmas."""
+
+    @abstractmethod
+    def update_resume(self, job_key: str, resume_path: str) -> None:
+        """Aponta a vaga para outro PDF do CV, sem mudar mais nada."""
+
 
 class SqliteApplicationRepository(ApplicationRepository):
     _COLUMNS = tuple(name for name in JobApplication.model_fields if name != "id")
@@ -197,6 +205,14 @@ class SqliteApplicationRepository(ApplicationRepository):
                 "UPDATE job_applications SET status = ?, notes = ?, updated_at = ? WHERE job_key = ?",
                 (status.value, notes, updated_at.isoformat(), job_key),
             )
+
+    def update_notes(self, job_key: str, notes: str) -> None:
+        with self._database.connect() as connection:
+            connection.execute("UPDATE job_applications SET notes = ? WHERE job_key = ?", (notes, job_key))
+
+    def update_resume(self, job_key: str, resume_path: str) -> None:
+        with self._database.connect() as connection:
+            connection.execute("UPDATE job_applications SET resume_path = ? WHERE job_key = ?", (resume_path, job_key))
 
     @classmethod
     def _to_row(cls, application: JobApplication) -> dict[str, object]:

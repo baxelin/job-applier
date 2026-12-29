@@ -146,3 +146,29 @@ class TestApplicationTracker:
         assert recorded.notes == "Vaga de suporte"
         assert recorded.resume_path is None
         assert not (tmp_path / "data" / "cvs").exists()
+
+    def test_failed_attempt_is_noted_without_hiding_the_pending_questions(self, generator, tmp_path):
+        app_tracker = tracker(tmp_path)
+        repository = SqliteApplicationRepository(database_for(tmp_path))
+        app_tracker.record_unknown_questions(app_tracker.record(generator.generate(JOB), POSTING), [text_field("Tem CNH?")])
+        later = tracker_for(tmp_path, now=lambda: datetime(2026, 10, 30, 8, 0))
+
+        later.record_attempt(repository.list_all()[0], "A página não carregou.")
+        later.record_attempt(repository.list_all()[0], "A conexão caiu.")
+
+        [saved] = repository.list_all()
+        assert saved.status is ApplicationStatus.UNKNOWN_QUESTION_PENDING
+        assert saved.notes == "Sem resposta para: Tem CNH? [Última tentativa] 30/10/2026 08:00: A conexão caiu."
+        [question] = SqliteUnknownQuestionRepository(database_for(tmp_path)).list_all()
+        assert question.blocks_a_job
+
+    def test_restored_resume_changes_only_the_path(self, generator, tmp_path):
+        app_tracker = tracker(tmp_path)
+        recorded = app_tracker.record(generator.generate(JOB), POSTING)
+
+        restored = app_tracker.record_restored_resume(recorded, generator.generate(JOB).path)
+
+        [saved] = SqliteApplicationRepository(database_for(tmp_path)).list_all()
+        assert saved == restored
+        assert saved == recorded.model_copy(update={"resume_path": saved.resume_path})
+        assert saved.resume_path.endswith("_2.pdf")

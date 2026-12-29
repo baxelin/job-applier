@@ -2,10 +2,10 @@ import pytest
 
 from job_applier.answering.form_answerer import FormAnswerer
 from job_applier.linkedin.easy_apply_filler import EasyApplyFiller
-from job_applier.linkedin.easy_apply_form import ApplicationForm
+from job_applier.linkedin.easy_apply_form import ApplicationForm, EasyApplyFormError
 from job_applier.linkedin.easy_apply_submission import EasyApplySubmission
 from job_applier.linkedin.job_scanner import JobScanner
-from job_applier.linkedin.linkedin_browser import ApplicationBrowser
+from job_applier.linkedin.linkedin_browser import ApplicationBrowser, BrowserClosedError
 from job_applier.linkedin.pacer import Pacer
 from job_applier.linkedin.page_snapshot import PageSnapshot
 from job_applier.linkedin.search_and_apply import SearchAndApply
@@ -29,8 +29,14 @@ class SearchAndApplyBrowser(FakeBrowser, ApplicationBrowser):
         super().__init__(search_pages, job_pages)
         self._forms = forms
         self._current = ""
+        self.is_open = True
+
+    def ensure_open(self) -> None:
+        if not self.is_open:
+            raise BrowserClosedError
 
     def open_job(self, linkedin_id: str) -> PageSnapshot:
+        self.ensure_open()
         self._current = linkedin_id
         return super().open_job(linkedin_id)
 
@@ -50,19 +56,19 @@ def make_run(example_base_data, applications, tmp_path):
         settings = data.settings.model_copy(update={"searches": data.settings.searches[:1]})
         pacer = Pacer(settings, sleep=lambda seconds: None)
         tracker = tracker_for(tmp_path)
+        generator = ResumeGenerator(
+            data, ResumeArchive(tmp_path / "data" / "cvs"), exporter=FakePdfExporter(), today=lambda: TODAY
+        )
         submission = EasyApplySubmission(
             browser,
             EasyApplyFiller(FormAnswerer(data.answer_book, data.resume, data.glossary), pacer),
-            ResumeUploadFileLoader(tmp_path, data.resume.contact),
+            ResumeUploadFileLoader(tmp_path, data.resume.contact, generator),
             tracker,
             applications,
             pacer,
             tmp_path / "data" / "envios",
             3,
             now=lambda: NOW,
-        )
-        generator = ResumeGenerator(
-            data, ResumeArchive(tmp_path / "data" / "cvs"), exporter=FakePdfExporter(), today=lambda: TODAY
         )
         scanner = JobScanner(
             browser,
@@ -137,6 +143,23 @@ class TestSearchAndApply:
         assert status_of(applications, "1") is ApplicationStatus.UNKNOWN_QUESTION_PENDING
         assert status_of(applications, "2") is ApplicationStatus.APPLIED
         assert "envio-1-fechar" in browser.snapshots
+
+    def test_a_browser_closed_in_the_middle_stops_the_search_and_keeps_the_job(self, make_run, applications, monkeypatch):
+        form = FakeApplicationForm([REVIEW])
+        browser = SearchAndApplyBrowser(
+            [["1", "2"]], {"1": dev_job(), "2": dev_job("Desenvolvedor Vue Júnior")}, {"1": form}
+        )
+
+        def close():
+            browser.is_open = False
+            raise EasyApplyFormError("Target closed")
+
+        monkeypatch.setattr(form, "page_snapshot", close)
+
+        result = make_run(browser).run()
+
+        assert "navegador foi fechado" in result.reason and result.jobs_seen == 1
+        assert status_of(applications, "1") is ApplicationStatus.CV_GENERATED
 
     def test_unconfirmed_submission_stops_the_search(self, make_run, applications):
         browser = SearchAndApplyBrowser(
