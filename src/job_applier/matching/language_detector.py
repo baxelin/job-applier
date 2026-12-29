@@ -7,7 +7,8 @@ from job_applier.models.base import Locale
 class LanguageDetector:
     """Decide o idioma do CV pelo idioma da vaga: português (Brasil, Portugal...) ou inglês.
 
-    Conta palavras muito comuns de cada idioma; em caso de empate, prefere português.
+    Conta palavras muito comuns de cada idioma; em caso de empate, prefere português. Vaga em outro idioma também
+    cai em um dos dois: quem a reconhece é o ForeignLanguageDetector.
     """
 
     _PORTUGUESE_WORDS = frozenset(

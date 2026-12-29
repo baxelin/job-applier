@@ -300,6 +300,8 @@ class JobScanner:
             return f"Título contém '{word}'"
         if area := evaluation.analysis.unwanted_area:
             return f"Vaga de {area}"
+        if language := evaluation.analysis.foreign_language:
+            return f"Vaga em {language}, idioma não aceito"
         if evaluation.analysis.locale not in self._settings.filters.job_languages:
             return f"Vaga em {self._LANGUAGE_NAMES[evaluation.analysis.locale]}, idioma não aceito"
         if location := self._location_policy.skip_reason(posting.workplace, description.title, description.location):

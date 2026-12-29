@@ -4,6 +4,7 @@ from job_applier.matching.job_analyzer import JobAnalyzer
 from job_applier.models.base import Locale
 from job_applier.models.glossary import Glossary
 from job_applier.models.job_description import JobDescription
+from tests.matching.foreign_jobs import GERMAN, PORTUGUESE
 
 
 @pytest.fixture
@@ -129,3 +130,7 @@ class TestJobAnalyzerWithAnotherCareer:
         )
 
         assert not analysis.is_unwanted_role
+
+    def test_names_the_foreign_language_of_the_job(self, analyzer):
+        assert analyzer.analyze(job("Junior Developer", GERMAN)).foreign_language == "alemão"
+        assert analyzer.analyze(job("Junior Developer", PORTUGUESE)).foreign_language is None

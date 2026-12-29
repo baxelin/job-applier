@@ -48,9 +48,11 @@ class GenerateResumesCommand:
         focus = " + ".join(sorted(generated.analysis.focus))
         area = generated.analysis.unwanted_area
         warning = f"  ⚠ Parece vaga de {area.upper()} (fora do alvo)" if area else None
+        language = generated.analysis.foreign_language
         lines = [
             f"[{generated.job.company}] {generated.job.title}",
             warning,
+            f"  ⚠ A vaga está em {language}: confira o idioma do CV" if language else None,
             f"  Idioma: {generated.analysis.locale} | Foco: {focus} | Aderência: {generated.fit.percentage}%",
             f"  Tem: {', '.join(generated.fit.matched_terms) or '-'}",
             f"  Falta: {', '.join(generated.fit.missing_terms) or '-'}",

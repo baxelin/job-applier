@@ -24,6 +24,7 @@ from job_applier.storage.unreadable_job_repository import (
 )
 from tests.factories import database_for, tracker_for
 from tests.linkedin.pages import current_job_page, job_page, search_page
+from tests.matching.foreign_jobs import FRENCH, GERMAN, ITALIAN, SPANISH
 from tests.storage.conftest import application
 
 TODAY = date(2026, 10, 29)
@@ -105,6 +106,7 @@ def make_scanner(example_base_data, applications, tmp_path):
         max_jobs: int | None = None,
         progress: SearchProgressRepository | None = None,
         unreadable: UnreadableJobRepository | None = None,
+        on_easy_apply_resume=None,
         now=lambda: NOW,
         today=TODAY,
         **settings_changes,
@@ -126,6 +128,7 @@ def make_scanner(example_base_data, applications, tmp_path):
             max_jobs=max_jobs,
             progress=progress,
             unreadable=unreadable,
+            on_easy_apply_resume=on_easy_apply_resume,
             now=now,
         )
 
@@ -210,6 +213,28 @@ class TestJobScanner:
         notes = {item.url: (item.status, item.notes, item.resume_path) for item in applications.list_all()}
         assert notes[JobPosting.url_for("1")][0] is ApplicationStatus.CV_GENERATED
         assert notes[JobPosting.url_for("2")] == (ApplicationStatus.SKIPPED, "Vaga em inglês, idioma não aceito", None)
+
+    @pytest.mark.parametrize("languages", [[Locale.PT, Locale.EN], [Locale.PT]])
+    @pytest.mark.parametrize(
+        ("text", "language"),
+        [(SPANISH, "espanhol"), (GERMAN, "alemão"), (FRENCH, "francês"), (ITALIAN, "italiano")],
+    )
+    def test_skips_jobs_in_other_languages_without_resume_or_application(
+        self, make_scanner, applications, example_base_data, languages, text, language
+    ):
+        filters = example_base_data.settings.filters.model_copy(update={"job_languages": languages})
+        browser = FakeBrowser([["1"]], {"1": job_page(title="Junior Developer", description=f"<p>{text}</p>")})
+        sent = []
+
+        make_scanner(browser, on_easy_apply_resume=sent.append, filters=filters).run()
+
+        [recorded] = applications.list_all()
+        assert (recorded.status, recorded.notes, recorded.resume_path) == (
+            ApplicationStatus.SKIPPED,
+            f"Vaga em {language}, idioma não aceito",
+            None,
+        )
+        assert sent == []
 
     def test_skips_a_repost_with_the_same_company_and_title(self, make_scanner, applications):
         browser = FakeBrowser([["1", "2"]], {"1": dev_job(), "2": dev_job("desenvolvedor  python júnior")})
