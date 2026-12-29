@@ -511,6 +511,26 @@ class TestJobScanner:
         assert result.jobs_seen == 1
 
 
+class TestInterruptedScan:
+    def test_knows_what_was_done_until_the_interruption(self, make_scanner):
+        class InterruptedBrowser(FakeBrowser):
+            def open_job(self, linkedin_id: str) -> PageSnapshot:
+                if linkedin_id == "3":
+                    raise KeyboardInterrupt
+                return super().open_job(linkedin_id)
+
+        scanner = make_scanner(
+            InterruptedBrowser([["1", "2", "3"]], {"1": dev_job(), "2": dev_job("Desenvolvedor Vue Júnior")})
+        )
+        with pytest.raises(KeyboardInterrupt):
+            scanner.run()
+
+        result = scanner.stopped("Interrompida.")
+
+        assert (result.status, result.jobs_seen, result.jobs_recorded) == (ScanStatus.STOPPED, 2, 2)
+        assert result.reason == "Interrompida. Até ali: 2 vagas vistas, 2 registradas."
+
+
 class TestSearchesThatWereNotFullyRead:
     """A janela da busca só avança quando tudo foi lido; senão as vagas que falharam sumiriam sem aviso."""
 

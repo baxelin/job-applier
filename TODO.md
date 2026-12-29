@@ -19,7 +19,7 @@ Itens marcados com **(testado)** foram reproduzidos; os outros problemas vieram 
 - [ ] **Importar o perfil de novo descarta as respostas dadas no painel.** Elas ficam só na cópia de segurança. Juntar as respostas antigas às novas.
 - [ ] **Vaga com tipo de candidatura desconhecido fica esquecida.** Ganha CV e status `cv_gerado`, mas não entra em nenhuma fila nem no resumo do dia.
 - [ ] **Dois painéis abertos ao mesmo tempo (testado no Windows).** Abrir o `.exe` duas vezes sobe dois servidores na mesma porta. Detectar o painel aberto e só mostrar a página dele; impedir também duas execuções na mesma pasta.
-- [ ] **Execução interrompida registra 0 vagas vistas**, mesmo depois de processar várias (`ScanCommand`). Preservar a contagem e, ao iniciar, encerrar execuções antigas que ficaram "em andamento".
+- [x] **Execução interrompida registra 0 vagas vistas**, mesmo depois de processar várias (`ScanCommand`). Preservar a contagem e, ao iniciar, encerrar execuções antigas que ficaram "em andamento".
 
 ## Funcionalidades
 

@@ -15,7 +15,13 @@ class SearchAndApply:
         self._submission = submission
 
     def run(self) -> ScanResult:
-        result = self._scanner.run()
+        return self._with_applications(self._scanner.run())
+
+    def stopped(self, reason: str) -> ScanResult:
+        """O resultado de uma execução interrompida no meio, com a contagem do que já foi feito."""
+        return self._with_applications(self._scanner.stopped(reason))
+
+    def _with_applications(self, result: ScanResult) -> ScanResult:
         return ScanResult(
             status=result.status,
             reason=f"{result.reason} Candidaturas: {self._submission.summary()}.",

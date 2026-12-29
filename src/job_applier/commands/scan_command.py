@@ -12,19 +12,34 @@ from job_applier.linkedin.linkedin_browser import JobPageBrowser
 from job_applier.models.base_data import BaseData
 from job_applier.models.job_application import ScanRun, ScanStatus
 from job_applier.resume.pdf_exporter import PdfExportError
+from job_applier.run_activity import RunActivity
 from job_applier.storage.application_tracker import ApplicationTracker
 from job_applier.storage.scan_run_repository import ScanRunRepository
 from job_applier.termination import TerminationRequested
 
 
 class BrowserRun(Protocol):
-    """Trabalho feito no navegador do início ao fim: a varredura ou o ensaio."""
+    """Trabalho feito no navegador do início ao fim: a varredura, o ensaio ou o envio."""
 
     def run(self) -> ScanResult: ...
 
+    def stopped(self, reason: str) -> ScanResult:
+        """O resultado de quem foi interrompido no meio de run: o motivo e a contagem do que já foi feito."""
+        ...
+
 
 class ScanCommand[BrowserT: JobPageBrowser]:
-    """Executa um trabalho no navegador (varredura ou ensaio) e registra a execução com o motivo de término."""
+    """Executa um trabalho no navegador (varredura, ensaio ou envio) e registra a execução com o motivo de término.
+
+    A interrupção (Ctrl+C, botão Parar, docker stop) mantém a contagem do que já foi feito. Antes de começar, encerra
+    as execuções antigas que ficaram "em andamento" porque o programa fechou sem registrar o fim, menos as que ainda
+    rodam em outra janela (RunActivity).
+    """
+
+    _ABANDONED_REASON = (
+        "O programa fechou sem registrar o fim (encerrado à força ou computador desligado); "
+        "a contagem de vagas não foi salva."
+    )
 
     def __init__(
         self,
@@ -33,6 +48,7 @@ class ScanCommand[BrowserT: JobPageBrowser]:
         scanner_factory: Callable[[BaseData, BrowserT], BrowserRun],
         runs: ScanRunRepository,
         tracker: ApplicationTracker,
+        activity: RunActivity,
         now: Callable[[], datetime] = datetime.now,
     ) -> None:
         self._base_data_loader = base_data_loader
@@ -40,6 +56,7 @@ class ScanCommand[BrowserT: JobPageBrowser]:
         self._scanner_factory = scanner_factory
         self._runs = runs
         self._tracker = tracker
+        self._activity = activity
         self._now = now
 
     def run(self) -> int:
@@ -49,25 +66,43 @@ class ScanCommand[BrowserT: JobPageBrowser]:
             print(f"Erro nos dados base. {error}", file=sys.stderr)
             return 1
 
+        self._close_abandoned_runs()
         run = self._runs.save(ScanRun(started_at=self._timestamp()))
+        with self._activity.running(run.id):
+            result = self._execute(run, base_data)
+        return 0 if result.status is ScanStatus.COMPLETED else 1
+
+    def _execute(self, run: ScanRun, base_data: BaseData) -> ScanResult:
+        work: BrowserRun | None = None
         try:
             with self._browser_factory() as browser:
-                result = self._scanner_factory(base_data, browser).run()
+                work = self._scanner_factory(base_data, browser)
+                result = work.run()
         except PdfExportError as error:
-            result = ScanResult(ScanStatus.STOPPED, str(error), jobs_seen=0, jobs_recorded=0)
+            result = self._stopped(work, str(error))
         except KeyboardInterrupt:
-            result = ScanResult(ScanStatus.STOPPED, "Interrompida pelo usuário (Ctrl+C).", jobs_seen=0, jobs_recorded=0)
+            result = self._stopped(work, "Interrompida pelo usuário (Ctrl+C).")
         except TerminationRequested:
-            result = ScanResult(
-                ScanStatus.STOPPED, "Interrompida pelo sistema (docker stop).", jobs_seen=0, jobs_recorded=0
-            )
+            result = self._stopped(work, "Interrompida pelo sistema (docker stop).")
         except Exception as error:
-            result = ScanResult(ScanStatus.STOPPED, f"Erro inesperado: {error!r}", jobs_seen=0, jobs_recorded=0)
+            result = self._stopped(work, f"Erro inesperado: {error!r}")
             raise
         finally:
             self._finish(run, result)
+        return result
 
-        return 0 if result.status is ScanStatus.COMPLETED else 1
+    @staticmethod
+    def _stopped(work: BrowserRun | None, reason: str) -> ScanResult:
+        """Sem trabalho começado (o navegador nem abriu), não há o que contar."""
+        return work.stopped(reason) if work else ScanResult(ScanStatus.STOPPED, reason, jobs_seen=0, jobs_recorded=0)
+
+    def _close_abandoned_runs(self) -> None:
+        """A hora do fim continua vazia, porque ninguém sabe qual foi."""
+        for run in self._runs.list_running():
+            if self._activity.is_abandoned(run.id):
+                self._runs.save(
+                    run.model_copy(update={"status": ScanStatus.STOPPED, "reason": self._ABANDONED_REASON})
+                )
 
     def _finish(self, run: ScanRun, result: ScanResult) -> None:
         self._runs.save(

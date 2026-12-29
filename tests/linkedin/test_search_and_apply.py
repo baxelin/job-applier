@@ -188,3 +188,20 @@ class TestSearchAndApply:
 
         assert browser.opened_jobs == []
         assert status_of(applications, "1") is ApplicationStatus.SUBMISSION_STARTED
+
+    def test_interrupted_run_counts_what_was_seen_and_sent(self, make_run):
+        def stop() -> None:
+            raise KeyboardInterrupt
+
+        run = make_run(SearchAndApplyBrowser(
+            [["1", "2"]],
+            {"1": dev_job(), "2": dev_job("Desenvolvedor Vue Júnior")},
+            {"1": FakeApplicationForm([REVIEW]), "2": FakeApplicationForm([REVIEW], before_click=stop)},
+        ))
+        with pytest.raises(KeyboardInterrupt):
+            run.run()
+
+        result = run.stopped("Interrompida.")
+
+        assert (result.jobs_seen, result.jobs_recorded) == (2, 2)
+        assert "2 vagas vistas" in result.reason and "Candidaturas: 1 enviadas" in result.reason

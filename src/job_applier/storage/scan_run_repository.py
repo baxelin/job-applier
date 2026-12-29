@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 
-from job_applier.models.job_application import ScanRun
+from job_applier.models.job_application import ScanRun, ScanStatus
 from job_applier.storage.database import Database
 
 
@@ -14,6 +14,10 @@ class ScanRunRepository(ABC):
     @abstractmethod
     def list_recent(self, limit: int) -> list[ScanRun]:
         """As execuções mais recentes primeiro."""
+
+    @abstractmethod
+    def list_running(self) -> list[ScanRun]:
+        """As registradas como em andamento, inclusive as que acabaram sem registrar o fim."""
 
 
 class SqliteScanRunRepository(ScanRunRepository):
@@ -37,4 +41,11 @@ class SqliteScanRunRepository(ScanRunRepository):
     def list_recent(self, limit: int) -> list[ScanRun]:
         with self._database.connect() as connection:
             rows = connection.execute("SELECT * FROM scan_runs ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        return [ScanRun.model_validate(dict(row)) for row in rows]
+
+    def list_running(self) -> list[ScanRun]:
+        with self._database.connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM scan_runs WHERE status = ? ORDER BY id", (ScanStatus.RUNNING.value,)
+            ).fetchall()
         return [ScanRun.model_validate(dict(row)) for row in rows]

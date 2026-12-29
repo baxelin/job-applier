@@ -117,6 +117,11 @@ class JobScanner:
         self._unreadable.save(self._today())
         return result
 
+    def stopped(self, reason: str) -> ScanResult:
+        """O resultado de uma varredura interrompida no meio, com a contagem do que já foi feito."""
+        counts = f"Até ali: {self._jobs_seen} vagas vistas, {self._jobs_recorded} registradas."
+        return self._result(ScanStatus.STOPPED, f"{reason} {counts}")
+
     def _scan(self) -> ScanResult:
         self._resumes_left_today = self._settings.daily_application_limit - self._applications.count_processed_on(
             self._today()

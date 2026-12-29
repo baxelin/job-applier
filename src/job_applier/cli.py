@@ -36,6 +36,7 @@ from job_applier.reporting.daily_summary import DailySummaryBuilder
 from job_applier.resume.resume_archive import ResumeArchive
 from job_applier.resume.resume_generator import ResumeGenerator
 from job_applier.resume.resume_upload_file import ResumeUploadFileLoader
+from job_applier.run_activity import RunActivity
 from job_applier.runtime_environment import RuntimeEnvironment
 from job_applier.storage.application_repository import SqliteApplicationRepository
 from job_applier.storage.application_tracker import ApplicationTracker
@@ -340,6 +341,7 @@ class CommandLine:
             factory,
             SqliteScanRunRepository(self._database),
             tracker,
+            RunActivity(self._data_dir / "execucoes", RuntimeEnvironment().name),
         )
 
     def _browser(self) -> LinkedInBrowser:

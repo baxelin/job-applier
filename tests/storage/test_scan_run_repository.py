@@ -25,6 +25,13 @@ class TestSqliteScanRunRepository:
         assert run.id == started.id
         assert (run.status, run.reason, run.jobs_seen, run.jobs_recorded) == (ScanStatus.STOPPED, "Captcha", 5, 4)
 
+    def test_lists_only_the_runs_in_progress(self, database):
+        runs = SqliteScanRunRepository(database)
+        running = runs.save(ScanRun(started_at=datetime(2026, 10, 29, 8, 0)))
+        runs.save(ScanRun(started_at=datetime(2026, 10, 29, 9, 0), status=ScanStatus.COMPLETED))
+
+        assert runs.list_running() == [running]
+
     def test_lists_most_recent_first_up_to_the_limit(self, database):
         runs = SqliteScanRunRepository(database)
         for hour in (8, 9, 10):

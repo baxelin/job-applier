@@ -23,6 +23,7 @@ from tests.linkedin.test_easy_apply_rehearsal import (  # noqa: F401 (fixtures)
     job_key,
     make_loader,
     make_rehearsal,
+    raise_keyboard_interrupt,
     save_job,
     status_of,
 )
@@ -274,6 +275,20 @@ class TestInterruptedSubmission:
         assert rehearsal_browser.opened_jobs == next_browser.opened_jobs == []
         assert reopened_jobs() == []
         assert status_of(applications, "1") is ApplicationStatus.SUBMISSION_STARTED
+
+    def test_interrupted_run_counts_the_jobs_already_done(self, make_submission, save_job, monkeypatch):  # noqa: F811
+        save_job("1", fit=90)
+        save_job("2", fit=80)
+        interrupted = FakeApplicationForm([REVIEW])
+        monkeypatch.setattr(interrupted, "save_screenshot", raise_keyboard_interrupt)
+        run = make_submission(FakeApplicationBrowser({"1": FakeApplicationForm([REVIEW]), "2": interrupted}))
+        with pytest.raises(KeyboardInterrupt):
+            run.run()
+
+        result = run.stopped("Interrompida.")
+
+        assert (result.status, result.jobs_seen, result.jobs_recorded) == (ScanStatus.STOPPED, 1, 1)
+        assert result.reason.startswith("Interrompida. Resultado: 1 enviadas")
 
     def test_browser_failure_after_the_click_never_sends_again(
         self, make_submission, save_job, applications, reopened_jobs  # noqa: F811

@@ -145,6 +145,10 @@ def make_rehearsal(example_base_data, applications, tmp_path, make_loader):
     return build
 
 
+def raise_keyboard_interrupt(*args) -> None:
+    raise KeyboardInterrupt
+
+
 def status_of(applications, job_id: str) -> ApplicationStatus:
     return next(item for item in applications.list_all() if item.job_key == job_key(job_id)).status
 
@@ -261,6 +265,20 @@ class TestEasyApplyRehearsal:
         assert "verificação de segurança" in result.reason
         assert browser.snapshots == ["bloqueio"]
         assert status_of(applications, "1") is ApplicationStatus.CV_GENERATED
+
+    def test_interrupted_run_counts_the_jobs_already_done(self, make_rehearsal, save_job, monkeypatch):
+        save_job("1", fit=90)
+        save_job("2", fit=80)
+        interrupted = FakeApplicationForm([REVIEW])
+        monkeypatch.setattr(interrupted, "save_screenshot", raise_keyboard_interrupt)
+        run = make_rehearsal(FakeApplicationBrowser({"1": FakeApplicationForm([REVIEW]), "2": interrupted}))
+        with pytest.raises(KeyboardInterrupt):
+            run.run()
+
+        result = run.stopped("Interrompida.")
+
+        assert (result.status, result.jobs_seen, result.jobs_recorded) == (ScanStatus.STOPPED, 1, 1)
+        assert result.reason.startswith("Interrompida. Resultado: 1 prontas para envio")
 
     def test_respects_the_job_limit(self, make_rehearsal, save_job):
         save_job("1", fit=90)

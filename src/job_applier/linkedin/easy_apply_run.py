@@ -118,6 +118,10 @@ class EasyApplyRun(ABC):
             return self._result(ScanStatus.STOPPED, f"Erro inesperado: {error!r}")
         return self._result(ScanStatus.COMPLETED, self._completion_message())
 
+    def stopped(self, reason: str) -> ScanResult:
+        """O resultado de uma execução interrompida no meio, com a contagem do que já foi feito."""
+        return self._result(ScanStatus.STOPPED, reason)
+
     def apply_to(self, application: JobApplication) -> None:
         """Uma vaga só, fora da fila: usado pela busca que se candidata logo depois de gerar o CV.
 
