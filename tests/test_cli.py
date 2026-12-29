@@ -48,6 +48,16 @@ class TestCommandLine:
         assert stop_request.exists(), "o pedido de parada é da outra execução"
         assert SqliteScanRunRepository(Database(tmp_path / "data" / "job_applier.db")).list_running() == []
 
+    def test_a_database_that_cannot_be_copied_gives_a_simple_message(self, tmp_path, capsys, legacy_database):
+        (tmp_path / "data" / "copias-do-banco").write_text("no lugar da pasta", encoding="utf-8")
+
+        exit_code = CommandLine(project_root=tmp_path).run(["relatorio"])
+
+        assert exit_code == 1
+        error = capsys.readouterr().err
+        assert "Não consegui salvar a cópia de segurança" in error and "Traceback" not in error
+        assert legacy_database.user_version() == 0
+
     def test_other_commands_and_other_folders_are_not_blocked(self, tmp_path, monkeypatch):
         monkeypatch.setattr(CommandLine, "_run_command", lambda self, parsed: 0)
         other = tmp_path / "outra"

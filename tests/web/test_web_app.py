@@ -1,11 +1,14 @@
 import json
 from urllib.parse import parse_qs, urlsplit
 
+import pytest
+
 from job_applier.models.answer_book import AnswerBook
 from job_applier.models.form_field import FieldKind
+from job_applier.storage.database_backups import DatabaseUpdateError
 from job_applier.web.http import Request
 from tests.storage.conftest import application
-from tests.web.conftest import question
+from tests.web.conftest import FakeSummaryBuilder, question
 
 
 def html(response) -> str:
@@ -49,6 +52,21 @@ class TestDashboard:
 
         assert "1 sem botão de candidatura reconhecido" in page
         assert '<a href="https://www.linkedin.com/jobs/view/1/"' in page and "Petz: Dev Júnior" in page
+
+
+class TestDatabaseThatCannotBeUpdated:
+    @pytest.mark.parametrize("path", ["/", "/perguntas", "/perfil", "/executar"])
+    def test_every_page_explains_the_problem(self, make_app, monkeypatch, path):
+        def fail(self, day):
+            raise DatabaseUpdateError("Não consegui salvar a cópia <C:/dados>.")
+
+        monkeypatch.setattr(FakeSummaryBuilder, "build", fail)
+
+        response = make_app()(Request("GET", path))
+
+        assert response.status == 503
+        assert "Não consegui salvar a cópia &lt;C:/dados&gt;." in html(response)
+        assert "Tentar de novo" in html(response)
 
 
 class TestQuestions:

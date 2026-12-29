@@ -41,6 +41,7 @@ from job_applier.runtime_environment import RuntimeEnvironment
 from job_applier.storage.application_repository import SqliteApplicationRepository
 from job_applier.storage.application_tracker import ApplicationTracker
 from job_applier.storage.database import Database
+from job_applier.storage.database_backups import DatabaseUpdateError
 from job_applier.storage.excel_report_writer import ExcelReportWriter
 from job_applier.storage.scan_run_repository import SqliteScanRunRepository
 from job_applier.storage.search_progress_repository import SqliteSearchProgressRepository
@@ -86,7 +87,7 @@ class CommandLine:
         try:
             with TerminationSignal(), self._browser_use(parsed.command), self._stop_watcher(parsed.command):
                 return self._run_command(parsed)
-        except BrowserInUseError as error:
+        except (BrowserInUseError, DatabaseUpdateError) as error:
             print(error, file=sys.stderr)
             return 1
         except (KeyboardInterrupt, TerminationRequested):

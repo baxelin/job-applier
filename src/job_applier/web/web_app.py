@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Callable, Sequence
 from datetime import date
 from pathlib import Path
@@ -11,10 +12,13 @@ from job_applier.models.form_field import FieldKind
 from job_applier.onboarding.onboarding import Onboarding
 from job_applier.onboarding.resume_builder import ProfileError
 from job_applier.reporting.daily_summary import DailySummaryBuilder
+from job_applier.storage.database_backups import DatabaseUpdateError
 from job_applier.web.answer_book_editor import AnswerBookEditError, AnswerBookEditor
 from job_applier.web.command_runner import CommandRunner, RunnerError
 from job_applier.web.http import Request, Response
 from job_applier.web.router import Router
+
+logger = logging.getLogger(__name__)
 
 
 class WebApp:
@@ -58,7 +62,11 @@ class WebApp:
         self._router.get("/estilo.css", self._stylesheet)
 
     def __call__(self, request: Request) -> Response:
-        return self._router.dispatch(request)
+        try:
+            return self._router.dispatch(request)
+        except DatabaseUpdateError as error:
+            logger.error("%s", error)
+            return self._page("banco.html", status=503, summary=None, problem=str(error))
 
     def _dashboard(self, request: Request) -> Response:
         summary = self._summary_builder.build(self._today())
@@ -167,5 +175,5 @@ class WebApp:
         """Texto do botão: Sim/Não no lugar de Yes/No, que aparecem até em formulários em português."""
         return cls.OPTION_TRANSLATIONS.get(option, option)
 
-    def _page(self, name: str, **context: object) -> Response:
-        return Response.html(self._templates.get_template(name).render(**context))
+    def _page(self, name: str, status: int = 200, **context: object) -> Response:
+        return Response.html(self._templates.get_template(name).render(**context), status)

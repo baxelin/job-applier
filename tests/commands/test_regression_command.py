@@ -5,7 +5,7 @@ from job_applier.config.base_data_loader import BaseDataLoader, BaseDataPaths
 from job_applier.resume.resume_archive import ResumeArchive
 from job_applier.resume.resume_generator import ResumeGenerator
 from tests.conftest import PROJECT_ROOT
-from tests.factories import job_row
+from tests.factories import LegacyDatabaseFile, job_row
 
 EXAMPLE_PATHS = BaseDataPaths(
     resume=PROJECT_ROOT / "personal" / "cv_base.example.json",
@@ -33,6 +33,14 @@ class TestRegressionCommand:
         output = capsys.readouterr().out
         assert "Foto gravada" in output
         assert "Nada mudou: 1 vagas" in output
+
+    def test_the_copies_made_before_updates_stay_out_of_the_snapshot(self, command, legacy_database, capsys):
+        command.run(RegressionCommand.RECORD, "base")
+        copy = LegacyDatabaseFile(legacy_database.path.parent / "copias-do-banco" / "job_applier_versao-7.db")
+        copy.add_jobs(job_row("Empresa Y", "Dev Java", "Java", "https://www.linkedin.com/jobs/view/2/"))
+        copy.add_questions("Você tem experiência com Java?")
+
+        assert command.run(RegressionCommand.COMPARE, "base") == 0
 
     def test_compare_fails_and_lists_what_changed(self, command, legacy_database, capsys):
         command.run(RegressionCommand.RECORD, "base")

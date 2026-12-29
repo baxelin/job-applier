@@ -56,7 +56,7 @@ Itens marcados com **(testado)** foram reproduzidos; os outros problemas vieram 
 - [ ] Adicionar Ruff, verificação de tipos e cobertura de testes ao CI.
 - [ ] Acelerar os testes (cerca de 3min30 no Windows): medir os mais lentos e avaliar execução em paralelo.
 - [ ] Reaproveitar o mesmo navegador para gerar os PDFs no Windows: hoje um Chromium abre e fecha a cada CV.
-- [ ] Copiar o banco antes de aplicar migrações e manter alguns backups automáticos.
+- [x] Copiar o banco antes de aplicar migrações e manter alguns backups automáticos.
 - [ ] Limpar arquivos antigos de `data/debug`, `data/logs`, `data/ensaios` e `data/envios`, que crescem sem limite e guardam dados pessoais.
 - [ ] Separar a montagem dos objetos da leitura dos argumentos em `cli.py` (360 linhas, a maior classe do projeto).
 - [ ] Atualizações automáticas de dependências (Dependabot), que estão fixadas em versões exatas.

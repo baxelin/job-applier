@@ -1,7 +1,9 @@
 import sqlite3
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
+
+from job_applier.storage.database_backups import DatabaseBackups, DatabaseUpdateError
 
 
 class Database:
@@ -9,7 +11,13 @@ class Database:
 
     O esquema evolui por migrações numeradas (PRAGMA user_version), aplicadas na primeira conexão;
     cada bloco `with database.connect()` é uma transação.
+
+    A atualização de um banco que já existe reserva a escrita, salva uma cópia (DatabaseBackups) e aplica tudo numa
+    transação só: ou o banco chega à última versão, ou fica como estava. Outro processo que abra o banco nesse
+    momento espera a reserva e já o encontra atualizado.
     """
+
+    _UPDATE_WAIT_SECONDS = 60.0
 
     _MIGRATIONS = (
         # 1: vagas e perguntas desconhecidas
@@ -141,25 +149,65 @@ class Database:
         """,
     )
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, backups: DatabaseBackups | None = None) -> None:
         self._path = path
+        self._backups = backups or DatabaseBackups(path)
         self._schema_ready = False
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
         self._path.parent.mkdir(parents=True, exist_ok=True)
+        if not self._schema_ready:
+            self._update_schema()
+            self._schema_ready = True
         connection = sqlite3.connect(self._path)
         connection.row_factory = sqlite3.Row
         try:
-            if not self._schema_ready:
-                self._migrate(connection)
-                self._schema_ready = True
             with connection:
                 yield connection
         finally:
             connection.close()
 
+    def _update_schema(self) -> None:
+        """Com autocommit=True, o executescript não encerra por conta própria a transação aberta em _migrate."""
+        with closing(sqlite3.connect(self._path, timeout=self._UPDATE_WAIT_SECONDS, autocommit=True)) as connection:
+            if self._version(connection) < len(self._MIGRATIONS):
+                self._migrate(connection)
+
     def _migrate(self, connection: sqlite3.Connection) -> None:
-        current_version = connection.execute("PRAGMA user_version").fetchone()[0]
-        for version, script in enumerate(self._MIGRATIONS[current_version:], start=current_version + 1):
-            connection.executescript(f"BEGIN;\n{script}\nPRAGMA user_version = {version};\nCOMMIT;")
+        """A versão é lida de novo depois da reserva: outro processo pode ter acabado de atualizar o banco.
+
+        Em qualquer falha, fechar a conexão desfaz a transação.
+        """
+        copy: Path | None = None
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            version = self._version(connection)
+            pending = self._MIGRATIONS[version:]
+            if pending and self._has_tables(connection):
+                copy = self._backups.save(version)
+            for script in pending:
+                connection.executescript(script)
+            if pending:
+                connection.execute(f"PRAGMA user_version = {len(self._MIGRATIONS)}")
+            connection.execute("COMMIT")
+        except sqlite3.Error as error:
+            raise DatabaseUpdateError(self._failure_message(copy, error)) from error
+        if copy:
+            self._backups.prune()
+
+    @staticmethod
+    def _version(connection: sqlite3.Connection) -> int:
+        return connection.execute("PRAGMA user_version").fetchone()[0]
+
+    @staticmethod
+    def _has_tables(connection: sqlite3.Connection) -> bool:
+        return connection.execute("SELECT COUNT(*) FROM sqlite_master").fetchone()[0] > 0
+
+    @staticmethod
+    def _failure_message(copy: Path | None, error: sqlite3.Error) -> str:
+        saved = f" Há uma cópia de segurança em {copy.resolve()}." if copy else ""
+        return (
+            "Não consegui atualizar o banco de vagas para esta versão do programa. Nada foi mudado: os seus dados "
+            f"continuam como estavam.{saved} Feche as outras janelas do programa e tente de novo. (Detalhe: {error})"
+        )

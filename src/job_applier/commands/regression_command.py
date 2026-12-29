@@ -10,6 +10,7 @@ from job_applier.regression.question_corpus import QuestionCorpus
 from job_applier.regression.regression_snapshot import AnswerContexts, RegressionSnapshot
 from job_applier.regression.snapshot_comparison import SnapshotComparison, SnapshotFile
 from job_applier.resume.resume_generator import ResumeGenerator
+from job_applier.storage.database_backups import DatabaseBackups
 
 
 class RegressionCommand:
@@ -50,11 +51,19 @@ class RegressionCommand:
 
     def _snapshot(self) -> dict:
         base_data = self._base_data_loader.load()
-        databases = list(self._data_dir.rglob("*.db"))
+        databases = self._databases()
         modal_pages = [page for page in self._data_dir.rglob("*.html") if page.parent.name == "modal"]
         jobs = JobCorpus(databases).jobs()
         questions = QuestionCorpus(modal_pages, databases, base_data.glossary).cases()
         return RegressionSnapshot(base_data, self._generator_factory(base_data)).build(jobs, questions)
+
+    def _databases(self) -> list[Path]:
+        """O banco atual e os backups guardados à mão. As cópias automáticas mudam a cada atualização e ficam de fora."""
+        return [
+            path
+            for path in self._data_dir.rglob("*.db")
+            if DatabaseBackups.FOLDER_NAME not in path.relative_to(self._data_dir).parts
+        ]
 
     def _compare(self, before: dict, after: dict) -> int:
         differences = SnapshotComparison(before, after).differences()

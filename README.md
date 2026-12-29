@@ -136,18 +136,38 @@ Depois de cada rodada, veja o que ficou para você:
 
 ### Onde ficam os seus arquivos
 
-Tudo fica em **Documentos\job-applier**, no seu computador, fora da pasta do programa. Para atualizar, baixe a versão nova e use no lugar da antiga: nada se perde.
+Tudo fica em **Documentos\job-applier**, no seu computador, fora da pasta do programa. Para atualizar, baixe a versão nova e use no lugar da antiga: nada se perde. Se a versão nova precisar mudar o formato do banco de vagas, ela salva uma cópia dele antes.
 
 | Pasta ou arquivo | Conteúdo |
 | --- | --- |
 | `data\candidaturas.xlsx` | Planilha com todas as vagas e a situação de cada uma |
 | `data\cvs\` | Currículos em PDF, um por vaga |
+| `data\job_applier.db` | O banco de vagas: tudo o que o programa já fez. A planilha é criada a partir dele |
+| `data\copias-do-banco\` | [Cópias de segurança do banco](#voltar-para-uma-cópia-do-banco), feitas antes de uma atualização |
 | `data\envios\` | Imagens de cada formulário enviado e o que foi respondido |
 | `personal\` | O seu perfil e as suas respostas |
 | `config\` | Buscas, filtros e termos |
 | `profile\` | A sessão do LinkedIn. **Não compartilhe esta pasta** |
 
 A planilha é refeita a cada execução, então o que você escrever nela se perde.
+
+### Voltar para uma cópia do banco
+
+Você só precisa disto se o programa parar de funcionar depois de uma atualização ou se as suas vagas sumirem.
+
+As cópias ficam em `Documentos\job-applier\data\copias-do-banco`. O nome diz a versão do banco e quando a cópia foi feita: `job_applier_versao-7_2026-12-29_18-30-05.db` é de 29/12/2026, às 18:30. O programa guarda as 5 mais novas e apaga as mais antigas sozinho. Ele não faz cópias todo dia, só antes de uma atualização que muda o banco.
+
+> [!WARNING]
+> A cópia não sabe o que aconteceu depois dela. Vagas em que você **já se candidatou** podem voltar para a fila e ser **enviadas de novo**. Se você enviou candidaturas depois da data da cópia, não use **Buscar vagas e se candidatar** nem **Tentar de novo as vagas que travaram em pergunta** depois de restaurar. Antes, [abra uma issue](https://github.com/baxelin/job-applier/issues) pedindo ajuda, sem enviar os seus arquivos.
+
+1. Feche o programa: a janela preta e a página do painel.
+2. Copie a planilha `data\candidaturas.xlsx` para outra pasta, como a Área de Trabalho. Ela mostra o que já foi enviado, e o programa vai refazê-la com os dados da cópia.
+3. Na pasta `data`, mude o nome do arquivo `job_applier` (ou `job_applier.db`) para `job_applier-antigo`. Não apague: é ele que tem as informações mais recentes.
+4. Abra `copias-do-banco`, copie o arquivo da data que você quer e cole na pasta `data`.
+5. Mude o nome do arquivo colado para `job_applier.db`. Se o Windows não mostra o `.db` no fim dos nomes, escreva só `job_applier`.
+6. Abra o programa. Se a cópia for de uma versão anterior, ele a atualiza sozinho.
+
+Para desfazer, feche o programa e devolva o nome original ao arquivo do passo 3.
 
 ### O que significa cada status
 
@@ -188,6 +208,8 @@ Edite `config\config.json` com o Bloco de Notas. As mudanças valem na próxima 
 | "Textos sem inglês" ao importar o perfil | Falta `"job_languages": ["pt"]` dentro de `filters`, no `config.json` |
 | "Nenhum navegador para gerar o PDF do CV" | Instale o Microsoft Edge ou o Google Chrome |
 | O LinkedIn pede verificação de segurança | Pare por alguns dias. Depois, use **Entrar no LinkedIn**, resolva a verificação e volte com menos vagas |
+| "Não consegui salvar a cópia de segurança do banco de vagas" | O programa não atualizou nada, e os seus dados continuam como estavam. Libere espaço no disco, confira se a pasta que aparece na mensagem não está bloqueada e clique em **Tentar de novo** |
+| "Não consegui atualizar o banco de vagas" | Também nada mudou. Feche as outras janelas do programa e tente de novo. Se continuar, abra uma issue com o texto da mensagem |
 | Uma vaga ficou com `Erro` | Veja a coluna **Observação** e confira no LinkedIn se a candidatura foi enviada |
 
 Não achou o seu problema? [Abra uma issue](https://github.com/baxelin/job-applier/issues) contando o que aconteceu. Não envie as pastas `personal`, `profile` nem `data`: elas têm dados pessoais.
@@ -274,7 +296,7 @@ Para usar outra pasta de dados, com `personal/`, `config/`, `data/` e `profile/`
 - **Captcha, verificação ou restrição:** a execução para na hora.
 - **Limite diário:** opcional, em `daily_submission_limit` no `config.json`. Sem ele, só o `--max-vagas` limita os envios.
 
-O banco `data/job_applier.db` é a fonte da verdade, e a planilha é recriada a partir dele. Para diagnóstico, veja `data/logs/` (andamento), `data/debug/` (HTML e imagens das páginas com problema), `data/ensaios/` e `data/envios/` (formulários preenchidos).
+O banco `data/job_applier.db` é a fonte da verdade, e a planilha é recriada a partir dele. Antes de migrar um banco que já existe, o programa o copia para `data/copias-do-banco/`; sem a cópia, a migração não roda, e todas as migrações pendentes entram numa transação só. Para diagnóstico, veja `data/logs/` (andamento), `data/debug/` (HTML e imagens das páginas com problema), `data/ensaios/` e `data/envios/` (formulários preenchidos).
 
 ### Recomeçar do zero
 
@@ -287,7 +309,7 @@ del data\cvs\*.pdf
 rmdir /s /q data\ensaios data\envios data\debug data\logs
 ```
 
-Isso apaga também o registro das candidaturas já enviadas. O login e os dados de `personal/` continuam.
+Isso apaga também o registro das candidaturas já enviadas. As cópias em `data\copias-do-banco` ficam; apague a pasta se não quiser mais nenhuma. O login e os dados de `personal/` continuam.
 
 ### Testes
 
