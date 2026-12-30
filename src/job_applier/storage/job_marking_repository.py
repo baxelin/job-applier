@@ -30,7 +30,7 @@ class JobMarkingRepository(ABC):
 
     @abstractmethod
     def undo(self, job: JobApplication) -> bool:
-        """Desfaz a última marcação; falso, sem gravar nada, quando a vaga já não é a mesma."""
+        """Desfaz a última marcação; falso, sem gravar nada, quando a vaga já não é a mesma ou tem retorno da empresa."""
 
 
 class SqliteJobMarkingRepository(JobMarkingRepository):
@@ -101,6 +101,7 @@ class SqliteJobMarkingRepository(JobMarkingRepository):
                   AND marking.id = (SELECT MAX(id) FROM job_markings WHERE application_id = :id)
                   AND job_applications.status = :status AND job_applications.updated_at = :marked_at
                   AND marking.status = :status AND marking.marked_at = :marked_at
+                  AND NOT EXISTS (SELECT 1 FROM company_responses WHERE application_id = :id)
                 """,
                 {"id": job.id, "status": job.status.value, "marked_at": job.updated_at.isoformat()},
             )

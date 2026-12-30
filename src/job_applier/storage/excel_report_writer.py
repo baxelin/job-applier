@@ -8,6 +8,7 @@ from openpyxl.styles import Font, PatternFill
 from openpyxl.worksheet.worksheet import Worksheet
 
 from job_applier.models.application_labels import ApplicationLabels
+from job_applier.models.company_response import CompanyResponse
 from job_applier.models.job_application import (
     JobApplication,
     ScanRun,
@@ -21,20 +22,24 @@ class SpreadsheetLockedError(Exception):
 
 
 class ExcelReportWriter:
-    """Gera a planilha data/candidaturas.xlsx a partir do banco, com as abas Vagas, Perguntas e Execuções.
+    """Gera a planilha data/candidaturas.xlsx a partir do banco, com as abas Vagas, Perguntas, Execuções e
+    Retornos.
 
     A planilha é só um relatório: é recriada inteira a cada execução, então se uma gravação
     falhar os dados continuam no banco e a próxima execução a atualiza.
     """
 
     _APPLICATION_COLUMNS = {
-        "Data": 17, "Empresa": 24, "Vaga": 42, "Local": 24, "Status": 30, "Aderência": 11, "Candidatura": 24,
-        "Link para aplicar": 17, "Plataforma": 20, "Candidatos": 12, "Publicada em": 13, "Foco": 14, "Idioma": 8,
+        "Data": 17, "Empresa": 24, "Vaga": 42, "Local": 24, "Status": 30, "Retorno": 13,
+        "Data do retorno": 15, "Aderência": 11, "Candidatura": 24, "Link para aplicar": 17, "Plataforma": 20,
+        "Candidatos": 12, "Publicada em": 13, "Foco": 14, "Idioma": 8,
         "Área recusada": 15, "Tem": 50, "Falta": 40, "Observação": 40, "CV": 50, "Link da vaga": 14,
         "Atualizado em": 17,
     }
     _QUESTION_COLUMNS = {"Pergunta": 70, "Ocorrências": 12, "Última vaga": 50, "Primeira vez": 17, "Última vez": 17}
     _RUN_COLUMNS = {"Início": 17, "Fim": 17, "Situação": 14, "Motivo": 70, "Vagas vistas": 13, "Vagas registradas": 17}
+
+    _RESPONSE_COLUMNS = {"Data": 13, "Empresa": 24, "Vaga": 42, "Retorno": 13, "Anotações": 70}
 
     _RUN_STATUS_LABELS = {
         ScanStatus.RUNNING: "Em andamento",
@@ -58,6 +63,7 @@ class ExcelReportWriter:
         applications: Sequence[JobApplication],
         questions: Sequence[UnknownQuestion],
         runs: Sequence[ScanRun] = (),
+        responses: Sequence[CompanyResponse] = (),
     ) -> None:
         workbook = Workbook()
         applications_sheet = workbook.active
@@ -76,6 +82,12 @@ class ExcelReportWriter:
         for run in runs:
             self._append_run(runs_sheet, run)
 
+        responses_sheet = workbook.create_sheet("Retornos")
+        self._prepare(responses_sheet, self._RESPONSE_COLUMNS)
+        jobs = {application.id: application for application in applications}
+        for response in responses:
+            self._append_response(responses_sheet, response, jobs[response.application_id])
+
         self._save(workbook)
 
     def _prepare(self, sheet: Worksheet, columns: Mapping[str, int]) -> None:
@@ -89,7 +101,7 @@ class ExcelReportWriter:
 
     def _append_application(self, sheet: Worksheet, application: JobApplication) -> None:
         resume_file = self._project_root / application.resume_path if application.resume_path else None
-        platform = application.platform
+        platform, response = application.platform, application.response
         cells = self._append(
             sheet,
             self._APPLICATION_COLUMNS,
@@ -99,6 +111,8 @@ class ExcelReportWriter:
                 "Vaga": application.title,
                 "Local": application.location,
                 "Status": ApplicationLabels.status_of(application),
+                "Retorno": ApplicationLabels.RESPONSE[response.stage] if response else None,
+                "Data do retorno": response.responded_on if response else None,
                 "Aderência": application.fit_percentage / 100,
                 "Candidatura": ApplicationLabels.APPLY_TYPE.get(application.apply_type),
                 "Link para aplicar": "Abrir" if application.external_apply_url else None,
@@ -117,7 +131,7 @@ class ExcelReportWriter:
             },
         )
         cells["Data"].number_format = cells["Atualizado em"].number_format = self._DATE_TIME_FORMAT
-        cells["Publicada em"].number_format = self._DATE_FORMAT
+        cells["Publicada em"].number_format = cells["Data do retorno"].number_format = self._DATE_FORMAT
         cells["Aderência"].number_format = "0%"
         if resume_file:
             self._link(cells["CV"], Path(os.path.relpath(resume_file, self._path.parent)).as_posix())
@@ -158,9 +172,27 @@ class ExcelReportWriter:
         )
         cells["Início"].number_format = cells["Fim"].number_format = self._DATE_TIME_FORMAT
 
+    def _append_response(self, sheet: Worksheet, response: CompanyResponse, job: JobApplication) -> None:
+        cells = self._append(
+            sheet,
+            self._RESPONSE_COLUMNS,
+            {
+                "Data": response.responded_on,
+                "Empresa": job.company,
+                "Vaga": job.title,
+                "Retorno": ApplicationLabels.RESPONSE[response.stage],
+                "Anotações": response.notes,
+            },
+        )
+        cells["Data"].number_format = self._DATE_FORMAT
+
     @staticmethod
     def _append(sheet: Worksheet, columns: Mapping[str, int], values: Mapping[str, object]) -> dict[str, Cell]:
+        """Texto que começa com "=" (de uma vaga ou de uma anotação) entra como texto, nunca como fórmula."""
         sheet.append([values[header] for header in columns])
+        for cell in sheet[sheet.max_row]:
+            if cell.data_type == "f":
+                cell.data_type = "s"
         sheet.auto_filter.ref = sheet.dimensions
         return dict(zip(columns, sheet[sheet.max_row], strict=True))
 

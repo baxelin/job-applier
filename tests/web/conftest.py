@@ -5,13 +5,17 @@ from pathlib import Path
 import pytest
 
 from job_applier.config.json_model_loader import DataFileNotFoundError
+from job_applier.models.company_response import ResponseStage
 from job_applier.models.form_field import FieldKind
 from job_applier.models.job_application import JobApplication, UnknownQuestion
 from job_applier.reporting.daily_summary import DailySummary
 from job_applier.onboarding.resume_builder import ProfileError
 from job_applier.resume.saved_resumes import SavedResumes
+from job_applier.storage.company_response_repository import SqliteCompanyResponseRepository
+from job_applier.storage.company_responses import CompanyResponses
 from job_applier.storage.job_marker import JobMarker
 from job_applier.storage.job_marking_repository import SqliteJobMarkingRepository
+from job_applier.storage.report_refresher import ReportRefresher
 from job_applier.storage.saved_job_search import SavedJobSearch
 from job_applier.web.answer_book_editor import AnswerBookEditor
 from job_applier.web.command_runner import RunnerError, RunProgress
@@ -36,8 +40,10 @@ class FakeSummaryBuilder:
     def __init__(
         self, questions: tuple[UnknownQuestion, ...] = (), unconfirmed: tuple[JobApplication, ...] = (),
         to_check: tuple[JobApplication, ...] = (), inhire_pending: int = 0,
-        manual_pending: int = 0, failed: tuple[JobApplication, ...] = (),
+        manual_pending: int = 0, failed: tuple[JobApplication, ...] = (), without_response: int = 0, interviews: int = 0,
     ) -> None:
+        self._without_response = without_response
+        self._interviews = interviews
         self._manual_pending = manual_pending
         self._failed = failed
         self._to_check = to_check
@@ -50,6 +56,8 @@ class FakeSummaryBuilder:
             day=day, sent=(), seen=5, skipped=2, ready_to_send=1, manual_pending=self._manual_pending, inhire_pending=self._inhire_pending,
             inhire_question_pending=0, to_check=self._to_check, question_pending=len(self._questions),
             unconfirmed=self._unconfirmed, failed=self._failed, open_questions=self._questions,
+            without_response=self._without_response, responses={ResponseStage.INTERVIEW: self._interviews},
+            responses_of_the_day=(),
         )
 
 
@@ -128,18 +136,23 @@ def make_app(answers_path, example_base_data, runner, onboarding, letters, appli
 
     def make(
         questions=(), base_data=example_base_data, unconfirmed=(), to_check=(), letters=default_letters,
-        inhire_pending=0, manual_pending=0, failed=(), busy=False,
+        inhire_pending=0, manual_pending=0, failed=(), busy=False, without_response=0, interviews=0,
     ) -> WebApp:
         loader = FakeBaseDataLoader(base_data)
+        report = ReportRefresher(lambda: None, is_busy=lambda: busy)
+
+        def now() -> datetime:
+            return datetime.combine(TODAY, time(9))
+
         return WebApp(
             loader,
-            FakeSummaryBuilder(questions, unconfirmed, to_check, inhire_pending, manual_pending, failed),
+            FakeSummaryBuilder(
+                questions, unconfirmed, to_check, inhire_pending, manual_pending, failed, without_response, interviews
+            ),
             AnswerBookEditor(answers_path, loader), runner, onboarding, Path("D:/dados/jhenyfer"), letters,
             SavedJobSearch(applications), applications, SavedResumes(tmp_path),
-            JobMarker(
-                SqliteJobMarkingRepository(database), applications, lambda: None, is_busy=lambda: busy,
-                now=lambda: datetime.combine(TODAY, time(9)),
-            ),
+            JobMarker(SqliteJobMarkingRepository(database), applications, report, is_busy=lambda: busy, now=now),
+            CompanyResponses(SqliteCompanyResponseRepository(database), applications, report, now=now),
             today=lambda: TODAY,
         )
 

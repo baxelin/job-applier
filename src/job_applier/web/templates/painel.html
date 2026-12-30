@@ -45,4 +45,19 @@
   <p>Nada esperando por você.</p>
   {% endif %}
 </section>
+
+{% if summary.without_response or summary.has_responses %}
+<section class="card">
+  <h2>Retorno das empresas</h2>
+  <ul>
+    {% for stage, count in summary.responses.items() if count %}<li><a href="/vagas?retorno={{ stage.value }}">{{ response_labels[stage] }}: {{ count }}</a></li>{% endfor %}
+    {% if summary.without_response %}<li><a href="/vagas?retorno=sem_retorno">Sem retorno: {{ summary.without_response }}</a></li>{% endif %}
+  </ul>
+  {% if summary.responses_of_the_day %}
+  <p>Com a data de hoje:</p>
+  <ul>{% for job, item in summary.responses_of_the_day %}<li>{{ job.company }}: {{ job.title }} ({{ response_labels[item.stage] }})</li>{% endfor %}</ul>
+  {% endif %}
+  <p class="hint">Para registrar, abra a vaga em <a href="/vagas?situacao=candidatura_enviada">Candidatura enviada</a> e use <strong>Retorno da empresa</strong>.</p>
+</section>
+{% endif %}
 {% endblock %}

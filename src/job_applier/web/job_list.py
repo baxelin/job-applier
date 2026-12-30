@@ -1,9 +1,10 @@
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import ClassVar, Self
-from urllib.parse import urlencode
+from urllib.parse import parse_qsl, urlencode
 
 from job_applier.models.application_labels import ApplicationLabels
+from job_applier.models.company_response import ResponseStage
 from job_applier.models.job_application import ApplicationStatus, JobApplication
 from job_applier.models.recruiting_platform import RecruitingPlatformCatalog
 from job_applier.storage.saved_job_search import SavedJobSearch
@@ -11,7 +12,7 @@ from job_applier.storage.saved_job_search import SavedJobSearch
 
 @dataclass(frozen=True)
 class Situation:
-    """Uma opção do filtro de situação."""
+    """Uma opção do filtro de situação ou do de retorno."""
 
     id: str
     label: str
@@ -45,6 +46,27 @@ class Situations:
         )
 
 
+class ResponseSituations:
+    """As opções do filtro de retorno da empresa; vale o mais recente de cada vaga."""
+
+    ANY = Situation("", "Com ou sem retorno", lambda job: True)
+    NONE = Situation("sem_retorno", "Sem retorno", lambda job: job.awaits_response)
+    SOME = Situation("com_retorno", "Com algum retorno", lambda job: job.response is not None)
+
+    @classmethod
+    def all(cls) -> tuple[Situation, ...]:
+        stages = (cls._with_stage(stage, label) for stage, label in ApplicationLabels.RESPONSE.items())
+        return (cls.ANY, cls.NONE, cls.SOME, *stages)
+
+    @classmethod
+    def by_id(cls, situation_id: str) -> Situation:
+        return next((situation for situation in cls.all() if situation.id == situation_id), cls.ANY)
+
+    @staticmethod
+    def _with_stage(stage: ResponseStage, label: str) -> Situation:
+        return Situation(stage.value, label, lambda job: job.response is not None and job.response.stage is stage)
+
+
 @dataclass(frozen=True)
 class JobFilter:
     """O que a pessoa escolheu na tela. Vem do endereço da página, então valor desconhecido vira o padrão."""
@@ -54,6 +76,7 @@ class JobFilter:
 
     text: str = ""
     situation: str = ""
+    response: str = ""
     platform: str = ""
     order: str = ""
     page: int = 1
@@ -63,10 +86,16 @@ class JobFilter:
         return cls(
             text=query.get("busca", "").strip(),
             situation=Situations.by_id(query.get("situacao", "")).id,
+            response=ResponseSituations.by_id(query.get("retorno", "")).id,
             platform=query.get("onde", ""),
             order=cls.BY_FIT if query.get("ordem") == cls.BY_FIT else "",
             page=cls._page_number(query.get("pagina", "")),
         )
+
+    @classmethod
+    def from_link(cls, data: Mapping[str, str]) -> Self:
+        """Os filtros que outra página recebeu em "filters". Só os conhecidos passam: a volta nunca sai do painel."""
+        return cls.from_query(dict(parse_qsl(data.get("filters", ""))))
 
     def url_of_page(self, page: int) -> str:
         return replace(self, page=page).url
@@ -77,7 +106,10 @@ class JobFilter:
 
     @property
     def query(self) -> str:
-        chosen = {"busca": self.text, "situacao": self.situation, "onde": self.platform, "ordem": self.order}
+        chosen = {
+            "busca": self.text, "situacao": self.situation, "retorno": self.response, "onde": self.platform,
+            "ordem": self.order,
+        }
         return urlencode({**{name: value for name, value in chosen.items() if value}, "pagina": self.page})
 
     def matches_text_and_platform(self, job: JobApplication) -> bool:
@@ -112,7 +144,9 @@ class JobList:
         self.is_empty = not jobs
         self._platforms = {job.platform.name for job in jobs if job.platform}
         self._candidates = [job for job in jobs if chosen.matches_text_and_platform(job)]
-        found = [job for job in self._candidates if Situations.by_id(chosen.situation).matches(job)]
+        self._situation = Situations.by_id(chosen.situation)
+        self._response = ResponseSituations.by_id(chosen.response)
+        found = [job for job in self._candidates if self._situation.matches(job) and self._response.matches(job)]
         if chosen.order == JobFilter.BY_FIT:
             found.sort(key=lambda job: job.fit_percentage, reverse=True)
         self.total = len(found)
@@ -122,9 +156,20 @@ class JobList:
 
     @property
     def situations(self) -> list[Option]:
-        """Cada situação com quantas vagas tem, já contando a busca e a plataforma escolhidas."""
-        always = (Situations.DEFAULT.id, Situations.EVERY.id, self.chosen.situation)
-        counts = [(item, sum(map(item.matches, self._candidates))) for item in Situations.all()]
+        """Cada situação com quantas vagas tem, já contando os outros filtros escolhidos."""
+        jobs = list(filter(self._response.matches, self._candidates))
+        return self._counted(Situations.all(), jobs, (Situations.DEFAULT.id, Situations.EVERY.id, self.chosen.situation))
+
+    @property
+    def responses(self) -> list[Option]:
+        """Cada retorno com quantas vagas tem; vazio quando não há candidatura enviada para acompanhar."""
+        jobs = list(filter(self._situation.matches, self._candidates))
+        options = self._counted(ResponseSituations.all(), jobs, (ResponseSituations.ANY.id, self.chosen.response))
+        return options if len(options) > 1 else []
+
+    @staticmethod
+    def _counted(items: Sequence[Situation], jobs: Sequence[JobApplication], always: Sequence[str]) -> list[Option]:
+        counts = [(item, sum(map(item.matches, jobs))) for item in items]
         return [Option(item.id, f"{item.label} ({count})") for item, count in counts if count or item.id in always]
 
     @property

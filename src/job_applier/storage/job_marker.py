@@ -1,23 +1,12 @@
-import logging
-import threading
 from collections.abc import Callable, Mapping
 from datetime import date, datetime, time
 from typing import ClassVar
 
 from job_applier.models.job_application import ApplicationStatus, JobApplication, MarkingAction
 from job_applier.storage.application_repository import ApplicationRepository
-from job_applier.storage.excel_report_writer import SpreadsheetLockedError
 from job_applier.storage.job_marking_repository import JobMarkingRepository
-
-logger = logging.getLogger(__name__)
-
-
-class JobNotFoundError(Exception):
-    """Não existe vaga com esse id."""
-
-
-class JobChangedError(Exception):
-    """A vaga já não é a que a pessoa viu, ou a situação dela não aceita essa marcação."""
+from job_applier.storage.report_refresher import ReportRefresher
+from job_applier.storage.saved_job_errors import JobChangedError, JobHasResponsesError, JobNotFoundError
 
 
 class CommandRunningError(Exception):
@@ -65,23 +54,22 @@ class JobMarker:
         self,
         markings: JobMarkingRepository,
         applications: ApplicationRepository,
-        refresh_report: Callable[[], None],
+        report: ReportRefresher,
         is_busy: Callable[[], bool],
         now: Callable[[], datetime] = datetime.now,
     ) -> None:
         self._markings = markings
         self._applications = applications
-        self._refresh_report = refresh_report
+        self._report = report
         self._is_busy = is_busy
         self._now = now
-        self._report_lock = threading.Lock()
 
     @classmethod
     def actions_for(cls, job: JobApplication) -> tuple[MarkingAction, ...]:
         return cls._ACTIONS[job.status]
 
     def find(self, job_id: str) -> JobApplication:
-        job = next((job for job in self._applications.list_all() if str(job.id) == job_id), None)
+        job = self._applications.find(job_id)
         if job is None:
             raise JobNotFoundError
         return job
@@ -109,13 +97,19 @@ class JobMarker:
             applied_at = self._sent_moment(sent_on, moment)
         if not self._markings.mark(job, action, status, self._notes(job, action, moment), applied_at, moment):
             raise JobChangedError
-        return self._update_report()
+        return self._report.refresh()
 
     def undo(self, job_id: str, version: str) -> bool:
-        """Devolve a vaga ao que era antes da última marcação. Falso quando só a planilha não atualizou."""
-        if not self._markings.undo(self._current(job_id, version)):
+        """Devolve a vaga ao que era antes da última marcação. Falso quando só a planilha não atualizou.
+
+        Com retorno da empresa registrado, a vaga não pode voltar para a fila.
+        """
+        job = self._current(job_id, version)
+        if job.response:
+            raise JobHasResponsesError
+        if not self._markings.undo(job):
             raise JobChangedError
-        return self._update_report()
+        return self._report.refresh()
 
     def _current(self, job_id: str, version: str) -> JobApplication:
         job = self.find(job_id)
@@ -138,13 +132,3 @@ class JobMarker:
         """A marcação vem antes da observação original: o robô troca o fim do texto a cada nova tentativa."""
         marking = f"Marcada em {moment:%d/%m/%Y %H:%M}: {cls._NOTES[action]}."
         return f"{marking} Antes: {job.notes}" if job.notes else marking
-
-    def _update_report(self) -> bool:
-        """A marcação já está no banco: a planilha que não pôde ser refeita se atualiza no próximo comando."""
-        try:
-            with self._report_lock:
-                self._refresh_report()
-        except (SpreadsheetLockedError, OSError) as error:
-            logger.warning("%s", error)
-            return False
-        return True

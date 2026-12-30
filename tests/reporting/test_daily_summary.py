@@ -1,13 +1,18 @@
+from dataclasses import replace
 from datetime import date, datetime
 
 import pytest
 
+from job_applier.models.company_response import ResponseStage
 from job_applier.models.form_field import FieldKind
 from job_applier.models.job_application import ApplicationStatus, MarkingAction
 from job_applier.reporting.daily_report_text import DailyReportText
 from job_applier.reporting.daily_summary import DailySummaryBuilder
+from job_applier.storage.company_responses import CompanyResponses, ResponseDraft
+from job_applier.storage.company_response_repository import SqliteCompanyResponseRepository
 from job_applier.storage.job_marker import JobMarker
 from job_applier.storage.job_marking_repository import SqliteJobMarkingRepository
+from job_applier.storage.report_refresher import ReportRefresher
 from tests.factories import text_field, tracker_for
 from tests.storage.conftest import application
 
@@ -31,8 +36,8 @@ def save(applications, job_id: str, created_at: datetime = TODAY, **changes):
 
 
 @pytest.fixture
-def builder(applications, questions) -> DailySummaryBuilder:
-    return DailySummaryBuilder(applications, questions)
+def builder(applications, questions, database) -> DailySummaryBuilder:
+    return DailySummaryBuilder(applications, questions, SqliteCompanyResponseRepository(database))
 
 
 class TestDailySummaryBuilder:
@@ -50,7 +55,8 @@ class TestDailySummaryBuilder:
     def test_a_job_the_person_discarded_is_not_one_the_filters_skipped(self, builder, applications, database):
         job = save(applications, "1")
         marker = JobMarker(
-            SqliteJobMarkingRepository(database), applications, lambda: None, is_busy=lambda: False, now=lambda: TODAY
+            SqliteJobMarkingRepository(database), applications,
+            ReportRefresher(lambda: None, is_busy=lambda: False), is_busy=lambda: False, now=lambda: TODAY,
         )
 
         marker.mark(str(job.id), job.version, MarkingAction.DISCARDED)
@@ -171,3 +177,37 @@ class TestDailyReportText:
         assert "Enviadas: 0" in text
         assert "Nada esperando por você." in text
         assert "Perguntas" not in text
+
+
+class TestCompanyResponses:
+    @pytest.fixture
+    def respond(self, applications, database):
+        report = ReportRefresher(lambda: None, is_busy=lambda: False)
+        responses = CompanyResponses(SqliteCompanyResponseRepository(database), applications, report, now=lambda: TODAY)
+
+        def run(job, stage, day=DAY):
+            responses.add(str(job.id), responses.open(str(job.id)).version, ResponseDraft(stage, day))
+
+        return run
+
+    def test_counts_each_job_once_by_its_latest_response(self, builder, applications, respond):
+        sent = {"status": ApplicationStatus.APPLIED}
+        save(applications, "1", **sent)
+        job = save(applications, "2", **sent)
+        save(applications, "3")
+        before = builder.build(DAY)
+        respond(job, ResponseStage.INTERVIEW, YESTERDAY.date())
+        respond(job, ResponseStage.OFFER)
+
+        summary = builder.build(DAY)
+
+        assert (before.without_response, before.has_responses) == (2, False)
+        assert "Retorno das empresas" not in DailyReportText().render(before)
+        assert summary.without_response == 1
+        assert {stage for stage, count in summary.responses.items() if count == 1} == {ResponseStage.OFFER}
+        assert [item.stage for _, item in summary.responses_of_the_day] == [ResponseStage.OFFER]
+        text = DailyReportText().render(summary)
+        assert "  - Proposta: 1\n  - Sem retorno: 1" in text and "Empresa 2: Dev Júnior (Proposta)" in text
+        assert replace(
+            summary, without_response=2, responses=before.responses, responses_of_the_day=()
+        ) == before

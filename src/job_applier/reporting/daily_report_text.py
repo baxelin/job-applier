@@ -1,3 +1,4 @@
+from job_applier.models.application_labels import ApplicationLabels
 from job_applier.models.job_application import UnknownQuestion
 from job_applier.reporting.daily_summary import DailySummary
 
@@ -10,6 +11,8 @@ class DailyReportText:
         lines += [f"  - {item.company}: {item.title}" for item in summary.sent]
         lines.append(f"Vagas novas: {summary.seen} ({summary.with_resume} com CV, {summary.skipped} ignoradas)")
         lines += ["", *self._waiting(summary)]
+        if summary.has_responses:
+            lines += ["", *self._responses(summary)]
         if summary.open_questions:
             lines += ["", "Perguntas que travam vagas (responder em personal/respostas.json):"]
             lines += [self._question(question, summary) for question in summary.open_questions]
@@ -41,6 +44,19 @@ class DailyReportText:
             waiting.append(f"  - {len(summary.failed)} com erro: conferir no LinkedIn antes de tentar de novo")
         waiting += [f"      {item.company}: {item.title}" for item in summary.failed]
         return ["Esperando por você:", *waiting] if waiting else ["Nada esperando por você."]
+
+    @staticmethod
+    def _responses(summary: DailySummary) -> list[str]:
+        """Só aparece depois do primeiro retorno registrado."""
+        labels = ApplicationLabels.RESPONSE
+        lines = ["Retorno das empresas:"]
+        lines += [f"  - {labels[stage]}: {count}" for stage, count in summary.responses.items() if count]
+        if summary.without_response:
+            lines.append(f"  - Sem retorno: {summary.without_response}")
+        if summary.responses_of_the_day:
+            lines.append("Com a data deste dia:")
+        lines += [f"  - {job.company}: {job.title} ({labels[item.stage]})" for job, item in summary.responses_of_the_day]
+        return lines
 
     @staticmethod
     def _question(question: UnknownQuestion, summary: DailySummary) -> str:

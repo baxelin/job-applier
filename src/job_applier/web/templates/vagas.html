@@ -9,13 +9,14 @@
 {% if changed %}
 <div class="flash ok">
   <p>{{ changed.company }}: {{ changed.title }} agora está como <strong>{{ situation_of(changed) }}</strong>.</p>
-  {% if sheet_is_open %}<p>A planilha não pôde ser atualizada, talvez porque esteja aberta no Excel. A mudança está salva, e a planilha se atualiza na próxima vez que o robô rodar.</p>{% endif %}
+  {% if sheet_is_open %}<p>A planilha não pôde ser atualizada, talvez porque esteja aberta no Excel ou porque um comando começou a rodar. A mudança está salva, e a planilha se atualiza na próxima vez que o robô rodar.</p>{% endif %}
   {% for link in marking_links(changed) if link.label == "Desfazer" %}<p><a href="{{ link.url }}">{{ link.label }}</a></p>{% endfor %}
 </div>
 {% endif %}
 <form class="card fields filters" method="get" action="/vagas">
   <label>Empresa ou cargo <input type="text" name="busca" value="{{ list.chosen.text }}"></label>
   <label>Situação <select name="situacao">{{ options(list.situations, list.chosen.situation) }}</select></label>
+  {% if list.responses %}<label>Retorno da empresa <select name="retorno">{{ options(list.responses, list.chosen.response) }}</select></label>{% endif %}
   <label>Onde se candidatar <select name="onde">{{ options(list.platforms, list.chosen.platform) }}</select></label>
   <label>Ordem
     <select name="ordem">
@@ -34,6 +35,8 @@
 <div class="card job">
   <h2>{{ job.company }}: {{ job.title }}</h2>
   <p><strong>{{ situation_of(job) }}</strong>{% if job.applied_at %} · enviada em {{ job.applied_at.strftime("%d/%m/%Y") }}{% endif %}</p>
+  {% if job.response %}<p>Retorno: <strong>{{ response_labels[job.response.stage] }}</strong> em {{ job.response.responded_on.strftime("%d/%m/%Y") }}</p>
+  {% if job.response.notes %}<p class="note">{{ job.response.notes | truncate(300) }}</p>{% endif %}{% endif %}
   <p class="meta">{% if job.location %}{{ job.location }} · {% endif %}{{ job.fit_percentage }}% de aderência{% if job.platform %} · {{ job.platform.name }}{% endif %} · vista em {{ job.created_at.strftime("%d/%m/%Y") }}</p>
   {% if note %}<p class="note">{{ note }}</p>{% endif %}
   <p class="links">
@@ -44,8 +47,8 @@
     {% elif job.resume_path %}<span class="hint">O PDF do CV não está mais na pasta</span>{% endif %}
     <a href="/cartas/nova?vaga={{ job.id }}">Escrever carta</a>
   </p>
-  {% with buttons = marking_links(job) %}
-  {% if buttons %}<p class="marks">{% for link in buttons %}<a class="button option" href="{{ link.url }}">{{ link.label }}</a>{% endfor %}</p>{% endif %}
+  {% with buttons = marking_links(job), responses = response_url(job) %}
+  {% if buttons or responses %}<p class="marks">{% if responses %}<a class="button option" href="{{ responses }}">Retorno da empresa</a>{% endif %}{% for link in buttons %}<a class="button option" href="{{ link.url }}">{{ link.label }}</a>{% endfor %}</p>{% endif %}
   {% endwith %}
 </div>
 {% else %}

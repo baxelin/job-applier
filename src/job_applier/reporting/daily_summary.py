@@ -1,8 +1,11 @@
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 
+from job_applier.models.company_response import CompanyResponse, ResponseStage
 from job_applier.models.job_application import ApplicationStatus, JobApplication, UnknownQuestion
 from job_applier.storage.application_repository import ApplicationRepository
+from job_applier.storage.company_response_repository import CompanyResponseRepository
 from job_applier.storage.unknown_question_repository import UnknownQuestionRepository
 
 
@@ -23,18 +26,32 @@ class DailySummary:
     unconfirmed: tuple[JobApplication, ...]
     failed: tuple[JobApplication, ...]
     open_questions: tuple[UnknownQuestion, ...]
+    without_response: int
+    responses: Mapping[ResponseStage, int]
+    responses_of_the_day: tuple[tuple[JobApplication, CompanyResponse], ...]
 
     @property
     def with_resume(self) -> int:
         return self.seen - self.skipped
 
+    @property
+    def has_responses(self) -> bool:
+        return any(self.responses.values())
+
 
 class DailySummaryBuilder:
-    """Monta o resumo do dia a partir do banco: enviadas, vagas novas, pendências e perguntas que travam vagas."""
+    """Monta o resumo do dia a partir do banco: enviadas, vagas novas, pendências, perguntas que travam vagas e
+    quantas vagas estão em cada retorno (vale o mais recente de cada uma)."""
 
-    def __init__(self, applications: ApplicationRepository, questions: UnknownQuestionRepository) -> None:
+    def __init__(
+        self,
+        applications: ApplicationRepository,
+        questions: UnknownQuestionRepository,
+        responses: CompanyResponseRepository,
+    ) -> None:
         self._applications = applications
         self._questions = questions
+        self._responses = responses
 
     def build(self, day: date) -> DailySummary:
         records = self._applications.list_all()
@@ -57,6 +74,22 @@ class DailySummaryBuilder:
             unconfirmed=self._with_status(records, ApplicationStatus.SUBMISSION_STARTED),
             failed=self._with_status(records, ApplicationStatus.FAILED),
             open_questions=tuple(question for question in self._questions.list_all() if question.blocks_a_job),
+            without_response=sum(item.awaits_response for item in records),
+            responses={
+                stage: sum(item.response is not None and item.response.stage is stage for item in records)
+                for stage in ResponseStage
+            },
+            responses_of_the_day=self._responses_of(day, records),
+        )
+
+    def _responses_of(
+        self, day: date, records: list[JobApplication]
+    ) -> tuple[tuple[JobApplication, CompanyResponse], ...]:
+        jobs = {item.id: item for item in records}
+        return tuple(
+            (jobs[response.application_id], response)
+            for response in self._responses.list_all()
+            if response.responded_on == day
         )
 
     @staticmethod

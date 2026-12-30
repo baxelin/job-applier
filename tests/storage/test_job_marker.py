@@ -4,14 +4,10 @@ import pytest
 
 from job_applier.models.job_application import ApplicationStatus, MarkingAction
 from job_applier.storage.excel_report_writer import SpreadsheetLockedError
-from job_applier.storage.job_marker import (
-    CommandRunningError,
-    JobChangedError,
-    JobMarker,
-    JobNotFoundError,
-    SentDateError,
-)
+from job_applier.storage.job_marker import CommandRunningError, JobMarker, SentDateError
 from job_applier.storage.job_marking_repository import SqliteJobMarkingRepository
+from job_applier.storage.report_refresher import ReportRefresher
+from job_applier.storage.saved_job_errors import JobChangedError, JobNotFoundError
 from tests.factories import tracker_for
 from tests.storage.conftest import MOMENT, application
 
@@ -46,7 +42,8 @@ def make_marker(database, applications, report):
             report.append("planilha")
 
         return JobMarker(
-            SqliteJobMarkingRepository(database), applications, refresh_report, is_busy=lambda: busy, now=Clock()
+            SqliteJobMarkingRepository(database), applications,
+            ReportRefresher(refresh_report, is_busy=lambda: busy), is_busy=lambda: busy, now=Clock(),
         )
 
     return build

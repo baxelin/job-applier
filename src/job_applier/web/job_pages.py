@@ -10,6 +10,7 @@ from job_applier.resume.resume_file_namer import ResumeFileNamer
 from job_applier.resume.resume_upload_file import MissingResumeError
 from job_applier.resume.saved_resumes import SavedResumes
 from job_applier.storage.application_repository import ApplicationRepository
+from job_applier.web.company_response_pages import CompanyResponsePages
 from job_applier.web.http import Request, Response
 from job_applier.web.job_list import JobFilter, JobList
 from job_applier.web.job_marking_pages import JobMarkingPages
@@ -17,7 +18,8 @@ from job_applier.web.router import Router
 
 
 class JobPages:
-    """Telas das vagas: a lista com filtros e o PDF do CV. Só leem o banco; quem muda uma vaga é JobMarkingPages."""
+    """Telas das vagas: a lista com filtros e o PDF do CV. Só leem o banco; quem muda é JobMarkingPages e
+    CompanyResponsePages."""
 
     def __init__(
         self,
@@ -44,6 +46,8 @@ class JobPages:
             changed=next((job for job in jobs if str(job.id) == request.query.get("mudou")), None),
             sheet_is_open="planilha" in request.query,
             marking_links=lambda job: JobMarkingPages.links_for(job, chosen),
+            response_url=lambda job: CompanyResponsePages.link_for(job, chosen),
+            response_labels=ApplicationLabels.RESPONSE,
             situation_of=ApplicationLabels.situation_of,
             note_of=self._note_of,
             has_resume=self._resumes.has,
@@ -51,7 +55,7 @@ class JobPages:
 
     def _resume(self, request: Request) -> Response:
         job_id = request.query.get("id", "")
-        job = next((job for job in self._applications.list_all() if str(job.id) == job_id), None)
+        job = self._applications.find(job_id)
         if job is None:
             return self._render("vaga_erro.html", status=404, problem="Vaga não encontrada.")
         try:

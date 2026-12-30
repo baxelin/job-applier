@@ -35,7 +35,12 @@ class ApplicationRepository(ABC):
 
     @abstractmethod
     def list_all(self) -> list[JobApplication]:
-        """Todas as vagas, das mais recentes para as mais antigas, com a marcação da pessoa que ainda vale."""
+        """Todas as vagas, das mais recentes para as mais antigas, com a marcação da pessoa que ainda vale e o
+        retorno mais recente da empresa."""
+
+    def find(self, job_id: str) -> JobApplication | None:
+        """A vaga com esse id, que chega como texto do endereço de uma página."""
+        return next((job for job in self.list_all() if str(job.id) == job_id), None)
 
     @abstractmethod
     def is_current(self, application: JobApplication) -> bool:
@@ -87,7 +92,7 @@ class ApplicationRepository(ABC):
 
 
 class SqliteApplicationRepository(ApplicationRepository):
-    _COLUMNS = tuple(name for name in JobApplication.model_fields if name not in ("id", "marking"))
+    _COLUMNS = tuple(name for name in JobApplication.model_fields if name not in ("id", "marking", "response"))
     _KEPT_ON_UPDATE = frozenset({"job_key", "status", "created_at", "applied_at"})
     _TERM_COLUMNS = ("matched_terms", "missing_terms")
     _RETRIED_STATUSES = (ApplicationStatus.UNKNOWN_QUESTION_PENDING, ApplicationStatus.FAILED)
@@ -165,7 +170,9 @@ class SqliteApplicationRepository(ApplicationRepository):
                 ORDER BY job.created_at DESC, job.id DESC
                 """
             ).fetchall()
-        return [self._from_row(row) for row in rows]
+            responses = connection.execute("SELECT * FROM company_responses ORDER BY responded_on, id").fetchall()
+        latest = {row["application_id"]: dict(row) for row in responses}
+        return [self._from_row(row, latest.get(row["id"])) for row in rows]
 
     def is_current(self, application: JobApplication) -> bool:
         with self._database.connect() as connection:
@@ -278,14 +285,14 @@ class SqliteApplicationRepository(ApplicationRepository):
 
     @classmethod
     def _to_row(cls, application: JobApplication) -> dict[str, object]:
-        row = application.model_dump(mode="json", exclude={"id", "marking"})
+        row = application.model_dump(mode="json", include=set(cls._COLUMNS))
         for column in cls._TERM_COLUMNS:
             row[column] = json.dumps(row[column], ensure_ascii=False)
         return row
 
     @classmethod
-    def _from_row(cls, row: sqlite3.Row) -> JobApplication:
-        data = dict(row)
+    def _from_row(cls, row: sqlite3.Row, response: dict[str, object] | None = None) -> JobApplication:
+        data = {**dict(row), "response": response}
         for column in cls._TERM_COLUMNS:
             data[column] = json.loads(data[column])
         return JobApplication.model_validate(data)

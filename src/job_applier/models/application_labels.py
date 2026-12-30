@@ -1,6 +1,7 @@
 from collections.abc import Mapping
 from typing import ClassVar
 
+from job_applier.models.company_response import ResponseStage
 from job_applier.models.job_application import ApplicationStatus, JobApplication
 from job_applier.models.job_posting import ApplyType
 
@@ -23,6 +24,12 @@ class ApplicationLabels:
         ApplyType.EXTERNAL: "Site da empresa",
         ApplyType.CLOSED: "Encerrada",
         ApplyType.UNKNOWN: "Desconhecida",
+    }
+    RESPONSE: ClassVar[Mapping[ResponseStage, str]] = {
+        ResponseStage.UNDER_REVIEW: "Em análise",
+        ResponseStage.INTERVIEW: "Entrevista",
+        ResponseStage.OFFER: "Proposta",
+        ResponseStage.REJECTED: "Recusa",
     }
     APPLY_CHECK = "Conferir como se candidatar"
     DISCARDED = "Descartada por você"

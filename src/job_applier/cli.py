@@ -50,9 +50,12 @@ from job_applier.storage.application_tracker import ApplicationTracker
 from job_applier.storage.database import Database
 from job_applier.storage.database_backups import DatabaseUpdateError
 from job_applier.storage.excel_report_writer import ExcelReportWriter
+from job_applier.storage.company_response_repository import SqliteCompanyResponseRepository
+from job_applier.storage.company_responses import CompanyResponses
 from job_applier.storage.job_marker import JobMarker
 from job_applier.storage.job_marking_repository import SqliteJobMarkingRepository
 from job_applier.storage.saved_job_search import SavedJobSearch
+from job_applier.storage.report_refresher import ReportRefresher
 from job_applier.storage.scan_run_repository import SqliteScanRunRepository
 from job_applier.storage.search_progress_repository import SqliteSearchProgressRepository
 from job_applier.storage.unknown_question_repository import SqliteUnknownQuestionRepository
@@ -248,6 +251,7 @@ class CommandLine:
         answers = AnswerBookEditor(self._paths().answer_book, self._base_data_loader())
         onboarding = Onboarding(self._paths().glossary, ProfileImporter(self._paths()))
         applications = SqliteApplicationRepository(self._database)
+        report = ReportRefresher(self._tracker().refresh_report, is_busy=self._browser_lock().is_busy)
         app = WebApp(
             self._base_data_loader(),
             self._summary_builder(),
@@ -259,7 +263,10 @@ class CommandLine:
             SavedJobSearch(applications),
             applications,
             SavedResumes(self._project_root),
-            self._job_marker(applications),
+            JobMarker(
+                SqliteJobMarkingRepository(self._database), applications, report, is_busy=self._browser_lock().is_busy
+            ),
+            CompanyResponses(self._company_responses(), applications, report),
         )
         return WebCommand(
             lambda: LocalWebServer.on_available_port(app, port),
@@ -267,13 +274,8 @@ class CommandLine:
             on_close=runner.shutdown,
         )
 
-    def _job_marker(self, applications: ApplicationRepository) -> JobMarker:
-        return JobMarker(
-            SqliteJobMarkingRepository(self._database),
-            applications,
-            refresh_report=self._tracker().refresh_report,
-            is_busy=self._browser_lock().is_busy,
-        )
+    def _company_responses(self) -> SqliteCompanyResponseRepository:
+        return SqliteCompanyResponseRepository(self._database)
 
     def _cover_letters(self) -> CoverLetters:
         return CoverLetters(
@@ -287,7 +289,9 @@ class CommandLine:
 
     def _summary_builder(self) -> DailySummaryBuilder:
         return DailySummaryBuilder(
-            SqliteApplicationRepository(self._database), SqliteUnknownQuestionRepository(self._database)
+            SqliteApplicationRepository(self._database),
+            SqliteUnknownQuestionRepository(self._database),
+            self._company_responses(),
         )
 
     def _generate_resumes_command(self) -> GenerateResumesCommand:
@@ -466,6 +470,7 @@ class CommandLine:
             SqliteApplicationRepository(self._database),
             SqliteUnknownQuestionRepository(self._database),
             SqliteScanRunRepository(self._database),
+            self._company_responses(),
             ExcelReportWriter(self._data_dir / "candidaturas.xlsx", self._project_root),
             self._project_root,
         )

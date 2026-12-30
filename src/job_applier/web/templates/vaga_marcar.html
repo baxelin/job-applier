@@ -10,6 +10,10 @@
 <p class="flash alert">A vaga mudou depois que você abriu a página, ou essa opção não vale para a situação dela. Nada foi gravado agora. Confira a situação acima e escolha de novo na lista.</p>
 <p><a class="button" href="{{ back }}">Voltar para as vagas</a></p>
 {% else %}
+{% if responses_url %}
+<p class="flash alert">Esta vaga tem retorno da empresa, então não dá para desfazer: ela poderia voltar para a fila, e o robô se candidataria de novo. Apague os retornos antes, se foram registrados por engano.</p>
+<p><a class="button" href="{{ responses_url }}">Ver os retornos</a></p>
+{% else %}
 {% if problem %}<p class="flash alert">{{ problem }}</p>{% endif %}
 <form class="card" method="post" action="{{ path }}">
   <p>{{ explanation }}</p>
@@ -24,6 +28,7 @@
   {% endif %}
   <div class="buttons"><button type="submit">{{ label }}</button></div>
 </form>
+{% endif %}
 <p><a href="{{ back }}">Voltar sem mudar nada</a></p>
 {% endif %}
 {% endblock %}

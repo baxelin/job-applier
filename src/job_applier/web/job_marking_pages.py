@@ -2,18 +2,14 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date
 from typing import ClassVar
-from urllib.parse import parse_qsl, urlencode
+from urllib.parse import urlencode
 
 from job_applier.models.application_labels import ApplicationLabels
 from job_applier.models.job_application import JobApplication, MarkingAction
 from job_applier.run_activity import BrowserInUseError
-from job_applier.storage.job_marker import (
-    CommandRunningError,
-    JobChangedError,
-    JobMarker,
-    JobNotFoundError,
-    SentDateError,
-)
+from job_applier.storage.job_marker import CommandRunningError, JobMarker, SentDateError
+from job_applier.storage.saved_job_errors import JobChangedError, JobHasResponsesError, JobNotFoundError
+from job_applier.web.company_response_pages import CompanyResponsePages
 from job_applier.web.http import Request, Response
 from job_applier.web.job_list import JobFilter
 from job_applier.web.router import Handler, Router
@@ -94,7 +90,7 @@ class JobMarkingPages:
         job = self._marker.find(data.get("id", ""))
         return self._render(
             "vaga_marcar.html", status=409, job=job, situation=ApplicationLabels.situation_of(job),
-            back=self._filter(data).url, changed=True,
+            back=JobFilter.from_link(data).url, changed=True,
         )
 
     def _confirm_marking(self, request: Request) -> Response:
@@ -125,6 +121,8 @@ class JobMarkingPages:
         job_id, version = form.get("id", ""), form.get("version", "")
         try:
             sheet_updated = self._marker.undo(job_id, version)
+        except JobHasResponsesError:
+            return self._undoing_page(self._unchanged(job_id, version), form, status=409)
         except CommandRunningError:
             return self._undoing_page(
                 self._unchanged(job_id, version), form, status=409, problem=str(BrowserInUseError())
@@ -156,10 +154,11 @@ class JobMarkingPages:
             job, data, status, problem=problem, path=self.UNDO_PATH, label="Desfazer",
             explanation=f"A vaga volta a ser: {ApplicationLabels.situation_of(before)}.",
             robot_may_send=before.may_be_sent_by_the_robot,
+            responses_url=CompanyResponsePages.link_for(job, JobFilter.from_link(data)) if job.response else None,
         )
 
     def _confirmation(self, job: JobApplication, data: Mapping[str, str], status: int, **context: object) -> Response:
-        chosen = self._filter(data)
+        chosen = JobFilter.from_link(data)
         return self._render(
             "vaga_marcar.html", status=status, job=job, situation=ApplicationLabels.situation_of(job),
             filters=chosen.query, back=chosen.url, **context,
@@ -188,11 +187,6 @@ class JobMarkingPages:
         except ValueError:
             raise SentDateError from None
 
-    @staticmethod
-    def _filter(data: Mapping[str, str]) -> JobFilter:
-        """Só os filtros conhecidos passam: o endereço de volta nunca sai do painel."""
-        return JobFilter.from_query(dict(parse_qsl(data.get("filters", ""))))
-
     def _to_list(self, job_id: str, form: Mapping[str, str], sheet_updated: bool) -> Response:
         notice = {"mudou": job_id, **({} if sheet_updated else {"planilha": "aberta"})}
-        return Response.redirect(f"{self._filter(form).url}&{urlencode(notice)}")
+        return Response.redirect(f"{JobFilter.from_link(form).url}&{urlencode(notice)}")

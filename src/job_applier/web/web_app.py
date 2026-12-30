@@ -9,17 +9,20 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from job_applier.config.base_data_loader import BaseDataLoader
 from job_applier.config.json_model_loader import DataFileError
 from job_applier.cover_letter.cover_letters import CoverLetters
+from job_applier.models.application_labels import ApplicationLabels
 from job_applier.models.form_field import FieldKind
 from job_applier.onboarding.onboarding import Onboarding
 from job_applier.onboarding.resume_builder import ProfileError
 from job_applier.reporting.daily_summary import DailySummaryBuilder
 from job_applier.resume.saved_resumes import SavedResumes
 from job_applier.storage.application_repository import ApplicationRepository
+from job_applier.storage.company_responses import CompanyResponses
 from job_applier.storage.database_backups import DatabaseUpdateError
 from job_applier.storage.job_marker import JobMarker
 from job_applier.storage.saved_job_search import SavedJobSearch
 from job_applier.web.answer_book_editor import AnswerBookEditError, AnswerBookEditor
 from job_applier.web.command_runner import CommandRunner, RunnerError
+from job_applier.web.company_response_pages import CompanyResponsePages
 from job_applier.web.cover_letter_pages import CoverLetterPages
 from job_applier.web.http import Request, Response
 from job_applier.web.job_marking_pages import JobMarkingPages
@@ -50,6 +53,7 @@ class WebApp:
         applications: ApplicationRepository,
         saved_resumes: SavedResumes,
         marker: JobMarker,
+        company_responses: CompanyResponses,
         today: Callable[[], date] = date.today,
     ) -> None:
         self._data_folder = data_folder
@@ -78,6 +82,7 @@ class WebApp:
         CoverLetterPages(cover_letters, saved_jobs, self._page_with_menu).register(self._router)
         JobPages(applications, saved_resumes, base_data_loader, self._page_with_menu).register(self._router)
         JobMarkingPages(marker, self._page_with_menu).register(self._router)
+        CompanyResponsePages(company_responses, self._page_with_menu).register(self._router)
 
     def __call__(self, request: Request) -> Response:
         try:
@@ -88,7 +93,9 @@ class WebApp:
 
     def _dashboard(self, request: Request) -> Response:
         summary = self._summary_builder.build(self._today())
-        return self._page("painel.html", summary=summary, profile=self._profile_status())
+        return self._page(
+            "painel.html", summary=summary, profile=self._profile_status(), response_labels=ApplicationLabels.RESPONSE
+        )
 
     def _questions(self, request: Request) -> Response:
         summary = self._summary_builder.build(self._today())

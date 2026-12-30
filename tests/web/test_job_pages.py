@@ -5,6 +5,7 @@ import pytest
 
 from job_applier.models.job_application import ApplicationStatus
 from job_applier.reporting.daily_summary import DailySummaryBuilder
+from job_applier.storage.company_response_repository import SqliteCompanyResponseRepository
 from job_applier.web.http import Request
 from tests.storage.conftest import MOMENT, application
 
@@ -283,7 +284,7 @@ class TestDashboardLinks:
         assert 'href="/vagas?situacao=erro"' in page
         assert "planilha" not in page
 
-    def test_the_lists_match_the_numbers(self, applications, questions, open_jobs, add):
+    def test_the_lists_match_the_numbers(self, applications, questions, database, open_jobs, add):
         pending, blocked = ApplicationStatus.MANUAL_APPLICATION_PENDING, ApplicationStatus.UNKNOWN_QUESTION_PENDING
         easy, external = "candidatura_simplificada", "site_externo"
         inhire = "https://a.inhire.app/1"
@@ -296,7 +297,7 @@ class TestDashboardLinks:
         add(company="InHire", apply_type=external, status=pending, external_apply_url=inhire)
         add(company="InHire travada", apply_type=external, status=blocked, external_apply_url=inhire)
         add(company="Travada", apply_type=easy, status=blocked)
-        summary = DailySummaryBuilder(applications, questions).build(MOMENT.date())
+        summary = DailySummaryBuilder(applications, questions, SqliteCompanyResponseRepository(database)).build(MOMENT.date())
 
         def shown(**query) -> int:
             return len(companies(open_jobs(**query)))

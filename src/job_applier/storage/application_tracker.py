@@ -7,6 +7,7 @@ from job_applier.models.job_application import ApplicationStatus, JobApplication
 from job_applier.models.job_posting import ApplyType, JobPosting
 from job_applier.resume.resume_generator import GeneratedResume, JobEvaluation
 from job_applier.storage.application_repository import ApplicationRepository
+from job_applier.storage.company_response_repository import CompanyResponseRepository
 from job_applier.storage.excel_report_writer import ExcelReportWriter
 from job_applier.storage.scan_run_repository import ScanRunRepository
 from job_applier.storage.unknown_question_repository import UnknownQuestionRepository
@@ -31,6 +32,7 @@ class ApplicationTracker:
         applications: ApplicationRepository,
         questions: UnknownQuestionRepository,
         runs: ScanRunRepository,
+        responses: CompanyResponseRepository,
         report: ExcelReportWriter,
         project_root: Path,
         now: Callable[[], datetime] = datetime.now,
@@ -38,6 +40,7 @@ class ApplicationTracker:
         self._applications = applications
         self._questions = questions
         self._runs = runs
+        self._responses = responses
         self._report = report
         self._project_root = project_root
         self._now = now
@@ -124,6 +127,7 @@ class ApplicationTracker:
             self._applications.list_all(),
             self._questions.list_all(),
             self._runs.list_recent(self._RECENT_RUNS_IN_REPORT),
+            self._responses.list_all(),
         )
 
     @staticmethod

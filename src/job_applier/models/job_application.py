@@ -4,6 +4,7 @@ from enum import StrEnum
 from pydantic import Field
 
 from job_applier.models.base import NonEmptyText, StrictModel
+from job_applier.models.company_response import CompanyResponse
 from job_applier.models.form_field import FieldKind
 from job_applier.models.job_posting import ApplyType
 from job_applier.models.recruiting_platform import RecruitingPlatform, RecruitingPlatformCatalog
@@ -39,7 +40,7 @@ class JobApplication(StrictModel):
     """Registro de uma vaga processada: análise, CV gerado e situação da candidatura.
 
     marking é a marcação da pessoa que ainda vale: some quando o robô muda a vaga depois. Fica em outra tabela, e
-    só ApplicationRepository.list_all a preenche.
+    só ApplicationRepository.list_all a preenche. O mesmo vale para response, o retorno mais recente da empresa.
     """
 
     id: int | None = None
@@ -66,6 +67,7 @@ class JobApplication(StrictModel):
     updated_at: datetime
     applied_at: datetime | None = None
     marking: MarkingAction | None = None
+    response: CompanyResponse | None = None
 
     @property
     def version(self) -> str:
@@ -76,6 +78,11 @@ class JobApplication(StrictModel):
     def is_discarded(self) -> bool:
         """Descartada pela pessoa, e não pelos filtros."""
         return self.status is ApplicationStatus.SKIPPED and self.marking is MarkingAction.DISCARDED
+
+    @property
+    def awaits_response(self) -> bool:
+        """Candidatura enviada sem nenhum retorno da empresa."""
+        return self.status is ApplicationStatus.APPLIED and self.response is None
 
     @property
     def needs_apply_check(self) -> bool:

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Retorno da empresa · job-applier{% endblock %}
+{% block content %}
+<h1>{% if removing %}Apagar retorno{% elif response %}Corrigir retorno{% else %}Retorno da empresa{% endif %}</h1>
+<h2>{{ job.company }}: {{ job.title }}</h2>
+<p>Situação: <strong>{{ situation }}</strong>{% if job.applied_at %} · enviada em {{ job.applied_at.strftime("%d/%m/%Y") }}{% endif %}</p>
+{% if problem %}<p class="flash alert">{{ problem }}</p>{% endif %}
+{% if saved %}
+<div class="flash ok">
+  <p>Pronto, está salvo.</p>
+  {% if sheet_is_late %}<p>A planilha ainda não foi atualizada, porque está aberta no Excel ou porque um comando está rodando. Ela se atualiza na próxima vez que o robô rodar.</p>{% endif %}
+</div>
+{% endif %}
+
+{% if not history.is_open %}
+<p class="card">Só uma candidatura enviada recebe retorno. Se você já se candidatou, volte para a lista e use <strong>Já me candidatei</strong> (ou <strong>Conferi: foi enviada</strong>) nesta vaga.</p>
+{% if typed.notes %}<h2>O que você tinha digitado</h2>
+<p class="card note">{{ typed.notes }}</p>{% endif %}
+{% else %}
+
+{% if history.responses and not removing %}
+<section class="card job">
+  <h2>Histórico</h2>
+  {% for item in history.responses %}
+  <p><strong>{{ stages[item.stage] }}</strong> em {{ item.responded_on.strftime("%d/%m/%Y") }}{% if loop.last and history.responses | length > 1 %} · retorno atual{% endif %}</p>
+  {% if item.notes %}<p class="note meta">{{ item.notes }}</p>{% endif %}
+  {% if not response %}<p class="links"><a href="{{ correct_url(item) }}">Corrigir</a> <a href="{{ remove_url(item) }}">Apagar</a></p>{% endif %}
+  {% endfor %}
+</section>
+{% endif %}
+
+<form class="card" method="post" action="{{ path }}">
+  <input type="hidden" name="id" value="{{ job.id }}">
+  <input type="hidden" name="version" value="{{ history.version }}">
+  <input type="hidden" name="filters" value="{{ filters }}">
+  {% if response %}<input type="hidden" name="retorno" value="{{ response.id }}">{% endif %}
+  {% if removing %}
+  <p><strong>{{ stages[response.stage] }}</strong> em {{ response.responded_on.strftime("%d/%m/%Y") }}</p>
+  {% if response.notes %}<p class="note meta">{{ response.notes }}</p>{% endif %}
+  <p>O registro e as anotações somem de vez.</p>
+  <button type="submit" class="danger">Apagar</button>
+  {% else %}
+  {% if not response %}<h2>Registrar um retorno</h2>{% endif %}
+  <div class="choices">
+    {% for stage, label in stages.items() %}<label><input type="radio" name="stage" value="{{ stage.value }}" required{% if typed.stage == stage.value %} checked{% endif %}> {{ label }}</label>{% endfor %}
+  </div>
+  <p><label>Dia em que a empresa respondeu <input type="date" name="day" value="{{ typed.day }}"{% if job.applied_at %} min="{{ job.applied_at.date().isoformat() }}"{% endif %} max="{{ today }}" required></label></p>
+  <p><label>Anotações (opcional): quem respondeu, a data da entrevista, o próximo passo
+    <textarea name="notes" rows="5" maxlength="{{ max_notes }}">
+{{ typed.notes }}</textarea></label></p>
+  <button type="submit">{{ "Salvar correção" if response else "Salvar retorno" }}</button>
+  {% endif %}
+</form>
+{% endif %}
+<p>{% if response %}<a href="{{ history_url }}">Voltar sem mudar nada</a>{% else %}<a href="{{ back }}">Voltar para as vagas</a>{% endif %}</p>
+{% endblock %}

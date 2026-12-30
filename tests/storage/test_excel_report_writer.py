@@ -3,6 +3,7 @@ from datetime import date, datetime
 import pytest
 from openpyxl import load_workbook
 
+from job_applier.models.company_response import CompanyResponse
 from job_applier.models.job_application import ApplicationStatus, MarkingAction, ScanRun, UnknownQuestion
 from job_applier.storage.excel_report_writer import ExcelReportWriter, SpreadsheetLockedError
 from tests.storage.conftest import MOMENT, application
@@ -29,7 +30,7 @@ class TestExcelReportWriter:
         sheet = load_workbook(tmp_path / "data" / "candidaturas.xlsx")["Vagas"]
         headers = [cell.value for cell in sheet[1]]
         row = {header: cell for header, cell in zip(headers, sheet[2], strict=True)}
-        assert headers[:6] == ["Data", "Empresa", "Vaga", "Local", "Status", "Aderência"]
+        assert headers[:5] == ["Data", "Empresa", "Vaga", "Local", "Status"]
         assert row["Data"].value == MOMENT
         assert row["Status"].value == "CV gerado"
         assert row["Aderência"].value == 0.75 and row["Aderência"].number_format == "0%"
@@ -63,7 +64,7 @@ class TestExcelReportWriter:
 
         sheet = load_workbook(tmp_path / "data" / "candidaturas.xlsx")["Vagas"]
         assert sheet.freeze_panes == "A2"
-        assert sheet.auto_filter.ref == "A1:T2"
+        assert sheet.auto_filter.ref == "A1:V2"
 
     def test_shows_external_job_ready_to_apply(self, writer, tmp_path):
         pending = application(
@@ -174,3 +175,26 @@ class TestExcelReportWriter:
             writer.write([application()], [])
 
         assert list((tmp_path / "data").glob("~*")) == []
+
+
+class TestCompanyResponses:
+    def test_shows_the_current_one_and_the_whole_history(self, writer, tmp_path):
+        first, last = (
+            CompanyResponse(
+                id=index, application_id=1, stage=stage, responded_on=date(2026, 12, index), notes=notes,
+                created_at=MOMENT, updated_at=MOMENT,
+            )
+            for index, stage, notes in ((1, "entrevista", "=1+1"), (2, "recusa", None))
+        )
+
+        writer.write([application(id=1, response=last), application(id=2, company="=2+2")], [], (), [first, last])
+
+        book = load_workbook(tmp_path / "data" / "candidaturas.xlsx")
+        jobs, history = book["Vagas"], book["Retornos"]
+        assert [cell.value for cell in jobs[1]][4:7] == ["Status", "Retorno", "Data do retorno"]
+        assert (jobs["F2"].value, jobs["G2"].value) == ("Recusa", datetime(2026, 12, 2))
+        assert (jobs["F3"].value, jobs["B3"].value, jobs["B3"].data_type) == (None, "=2+2", "s")
+        assert [cell.value for cell in history[2]] == [
+            datetime(2026, 12, 1), "Empresa X", "Dev Júnior", "Entrevista", "=1+1",
+        ]
+        assert history["E2"].data_type == "s" and history["D3"].value == "Recusa"

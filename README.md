@@ -163,6 +163,21 @@ Em **Vagas**, cada vaga tem os botões que servem para a situação dela. Todos 
 - A observação do robô não se perde: a sua marcação entra antes dela.
 - Se a planilha estiver aberta no Excel, a marcação vale do mesmo jeito, e a planilha se atualiza na próxima vez que o robô rodar.
 
+### Acompanhar o retorno das empresas
+
+Quando uma empresa responder, abra **Vagas**, encontre a vaga e clique em **Retorno da empresa**. O botão aparece nas vagas com `Candidatura enviada`. Se você se candidatou por conta própria, use antes **Já me candidatei**.
+
+1. Escolha **Em análise**, **Entrevista**, **Proposta** ou **Recusa**.
+2. Confira o dia em que a empresa respondeu. O dia de uma entrevista marcada vai nas anotações.
+3. Escreva as anotações, se quiser, e clique em **Salvar retorno**.
+
+- Registre quantos quiser: duas entrevistas e uma recusa ficam as três no histórico. Vale como atual o de data mais recente.
+- Errou? Em **Retorno da empresa**, use **Corrigir** ou **Apagar**. O que você apaga não volta.
+- Em **Vagas**, o filtro **Retorno da empresa** mostra, por exemplo, só as entrevistas ou as candidaturas sem retorno. O **Painel** mostra quantas vagas há em cada retorno.
+- Dá para registrar com um comando rodando. Só a planilha se atualiza depois.
+- Uma vaga com retorno não aceita **Desfazer**, para o robô não se candidatar de novo. Apague os retornos antes.
+- Na planilha, a aba **Retornos** tem o histórico completo.
+
 ### Preencher vagas da InHire
 
 A InHire é um site que muitas empresas usam para receber candidaturas. Ele não pede login, mas usa uma verificação contra robôs. Por isso o robô só preenche: quem envia é você.

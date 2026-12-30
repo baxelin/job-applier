@@ -162,6 +162,19 @@ class Database:
         );
         CREATE INDEX job_markings_by_application ON job_markings (application_id);
         """,
+        # 12: retornos das empresas, um por linha, para guardar o histórico; outra tabela pelo mesmo motivo da 11
+        """
+        CREATE TABLE company_responses (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            application_id INTEGER NOT NULL REFERENCES job_applications(id),
+            stage TEXT NOT NULL,
+            responded_on TEXT NOT NULL,
+            notes TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX company_responses_by_application ON company_responses (application_id);
+        """,
     )
 
     def __init__(self, path: Path, backups: DatabaseBackups | None = None) -> None:
