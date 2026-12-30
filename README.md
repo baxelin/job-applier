@@ -178,6 +178,22 @@ Quando uma empresa responder, abra **Vagas**, encontre a vaga e clique em **Reto
 - Uma vaga com retorno não aceita **Desfazer**, para o robô não se candidatar de novo. Apague os retornos antes.
 - Na planilha, a aba **Retornos** tem o histórico completo.
 
+### Ver as estatísticas
+
+Abra **Estatísticas** no painel. A tela só mostra números, não muda nada, e quase todos eles são links para a lista das vagas contadas.
+
+- **Envios por semana:** de segunda a domingo, nas últimas 12 semanas. Candidaturas sem o dia registrado ficam numa linha própria.
+- **Respostas por busca, área e plataforma:** mostram onde vale a pena insistir. **Responderam** conta entrevista, proposta e recusa; **Chamaram**, só entrevista e proposta. "Em análise" não conta como resposta.
+- **Motivos de vaga ignorada:** quantas o robô abriu e recusou e quantas nem abriu, porque a empresa, o título ou a repetição já bastavam.
+
+Para os números fazerem sentido:
+
+- Registre os [retornos das empresas](#acompanhar-o-retorno-das-empresas): sem eles, a taxa fica em zero.
+- Uma candidatura só entra na taxa depois de 14 dias, para a empresa ter tempo de responder. Antes disso, aparece em **Recentes**.
+- A porcentagem só aparece com 10 envios ou mais. Com menos, o acaso pesa demais.
+- Se duas buscas acham a mesma vaga, ela conta para a primeira.
+- A busca das vagas antigas é recuperada dos arquivos de `data\logs`. Se você os apagou, elas aparecem como **Busca não registrada**.
+
 ### Preencher vagas da InHire
 
 A InHire é um site que muitas empresas usam para receber candidaturas. Ele não pede login, mas usa uma verificação contra robôs. Por isso o robô só preenche: quem envia é você.
@@ -303,7 +319,7 @@ Python 3.13, Playwright (Firefox), Pydantic, SQLite, Jinja2, openpyxl e pytest. 
 | `src/job_applier/onboarding/` | Entrevista e importação do perfil |
 | `src/job_applier/web/` | Painel no navegador |
 | `src/job_applier/storage/` | Banco SQLite e planilha |
-| `src/job_applier/reporting/` | Resumo do dia |
+| `src/job_applier/reporting/` | Resumo do dia e estatísticas |
 | `src/job_applier/regression/` | Comparação dos currículos e respostas antes e depois de uma refatoração |
 | `tests/` | Testes, na mesma estrutura de `src/` |
 

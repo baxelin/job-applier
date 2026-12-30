@@ -4,7 +4,7 @@ from enum import StrEnum
 from pydantic import Field
 
 from job_applier.models.base import NonEmptyText, StrictModel
-from job_applier.models.company_response import CompanyResponse
+from job_applier.models.company_response import CompanyResponse, ResponseStage
 from job_applier.models.form_field import FieldKind
 from job_applier.models.job_posting import ApplyType
 from job_applier.models.recruiting_platform import RecruitingPlatform, RecruitingPlatformCatalog
@@ -40,7 +40,8 @@ class JobApplication(StrictModel):
     """Registro de uma vaga processada: análise, CV gerado e situação da candidatura.
 
     marking é a marcação da pessoa que ainda vale: some quando o robô muda a vaga depois. Fica em outra tabela, e
-    só ApplicationRepository.list_all a preenche. O mesmo vale para response, o retorno mais recente da empresa.
+    só ApplicationRepository.list_all a preenche. O mesmo vale para response, o retorno mais recente da empresa,
+    para response_stages, os de todo o histórico, e para searches, as buscas que encontraram a vaga (a primeira antes).
     """
 
     id: int | None = None
@@ -68,6 +69,8 @@ class JobApplication(StrictModel):
     applied_at: datetime | None = None
     marking: MarkingAction | None = None
     response: CompanyResponse | None = None
+    response_stages: tuple[ResponseStage, ...] = ()
+    searches: tuple[str, ...] = ()
 
     @property
     def version(self) -> str:
@@ -78,6 +81,10 @@ class JobApplication(StrictModel):
     def is_discarded(self) -> bool:
         """Descartada pela pessoa, e não pelos filtros."""
         return self.status is ApplicationStatus.SKIPPED and self.marking is MarkingAction.DISCARDED
+
+    @property
+    def first_search(self) -> str | None:
+        return self.searches[0] if self.searches else None
 
     @property
     def awaits_response(self) -> bool:

@@ -12,6 +12,7 @@ from job_applier.linkedin.search_and_apply import SearchAndApply
 from job_applier.run_activity import BrowserUse
 from job_applier.runtime_environment import RuntimeEnvironment
 from job_applier.storage.database import Database
+from job_applier.storage.job_discovery_repository import SqliteJobDiscoveryRepository
 from job_applier.storage.scan_run_repository import SqliteScanRunRepository
 from job_applier.stop_request import StopRequestWatcher
 from tests.conftest import PROJECT_ROOT
@@ -68,6 +69,21 @@ class TestCommandLine:
             assert CommandLine(project_root=tmp_path).run(["planilha"]) == 0
             assert CommandLine(project_root=tmp_path).run(["painel"]) == 0
             assert CommandLine(project_root=other).run(["buscar"]) == 0
+
+    @pytest.mark.parametrize(
+        "line", ["19/11 12:00:05 Pulada na lista, sem abrir: vaga 7 (empresa bloqueada: X)", "31/02 12:00:05 Pulada na lista, sem abrir: vaga 7 (x)"]
+    )
+    def test_the_panel_reads_the_old_logs_and_opens_even_when_they_are_broken(self, tmp_path, monkeypatch, line):
+        monkeypatch.setattr("job_applier.cli.LocalWebServer.on_available_port", lambda app, port: "servidor")
+        monkeypatch.setattr("job_applier.cli.WebCommand.run", lambda self: self._server_factory() != "servidor")
+        logs = tmp_path / "data" / "logs"
+        logs.mkdir(parents=True)
+        (logs / "2026-11-19.log").write_text(line, encoding="utf-8")
+
+        assert CommandLine(project_root=tmp_path).run(["painel"]) == 0
+
+        skipped = SqliteJobDiscoveryRepository(Database(tmp_path / "data" / "job_applier.db")).list_skipped()
+        assert len(skipped) == line.startswith("19/11")
 
     @staticmethod
     def _browser_use(root) -> BrowserUse:

@@ -13,7 +13,11 @@
   {% for link in marking_links(changed) if link.label == "Desfazer" %}<p><a href="{{ link.url }}">{{ link.label }}</a></p>{% endfor %}
 </div>
 {% endif %}
+{% if slice_labels %}
+<p class="flash slice">Vindo das <a href="/estatisticas">Estatísticas</a>: <strong>{{ slice_labels | join(" · ") }}</strong> <a href="/vagas">Tirar este recorte</a></p>
+{% endif %}
 <form class="card fields filters" method="get" action="/vagas">
+  {% for name, value in list.chosen.slice.params.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
   <label>Empresa ou cargo <input type="text" name="busca" value="{{ list.chosen.text }}"></label>
   <label>Situação <select name="situacao">{{ options(list.situations, list.chosen.situation) }}</select></label>
   {% if list.responses %}<label>Retorno da empresa <select name="retorno">{{ options(list.responses, list.chosen.response) }}</select></label>{% endif %}

@@ -1,12 +1,14 @@
 import json
 import sqlite3
 from abc import ABC, abstractmethod
+from collections import defaultdict
+from collections.abc import Mapping
 from datetime import date, datetime
 
 from job_applier.matching.text_normalizer import TextNormalizer
 from job_applier.matching.word_filter import WordFilter
 from job_applier.models.job_application import ApplicationStatus, JobApplication
-from job_applier.models.job_posting import ApplyType
+from job_applier.models.job_posting import ApplyType, JobPosting
 from job_applier.storage.database import Database
 
 
@@ -35,8 +37,8 @@ class ApplicationRepository(ABC):
 
     @abstractmethod
     def list_all(self) -> list[JobApplication]:
-        """Todas as vagas, das mais recentes para as mais antigas, com a marcação da pessoa que ainda vale e o
-        retorno mais recente da empresa."""
+        """Todas as vagas, das mais recentes para as mais antigas, com a marcação da pessoa que ainda vale, os
+        retornos da empresa e as buscas que a encontraram."""
 
     def find(self, job_id: str) -> JobApplication | None:
         """A vaga com esse id, que chega como texto do endereço de uma página."""
@@ -92,7 +94,10 @@ class ApplicationRepository(ABC):
 
 
 class SqliteApplicationRepository(ApplicationRepository):
-    _COLUMNS = tuple(name for name in JobApplication.model_fields if name not in ("id", "marking", "response"))
+    _COLUMNS = tuple(
+        name for name in JobApplication.model_fields
+        if name not in ("id", "marking", "response", "response_stages", "searches")
+    )
     _KEPT_ON_UPDATE = frozenset({"job_key", "status", "created_at", "applied_at"})
     _TERM_COLUMNS = ("matched_terms", "missing_terms")
     _RETRIED_STATUSES = (ApplicationStatus.UNKNOWN_QUESTION_PENDING, ApplicationStatus.FAILED)
@@ -171,8 +176,24 @@ class SqliteApplicationRepository(ApplicationRepository):
                 """
             ).fetchall()
             responses = connection.execute("SELECT * FROM company_responses ORDER BY responded_on, id").fetchall()
-        latest = {row["application_id"]: dict(row) for row in responses}
-        return [self._from_row(row, latest.get(row["id"])) for row in rows]
+            found = connection.execute("SELECT * FROM job_searches ORDER BY found_at, rowid").fetchall()
+        history: dict[int, list[dict[str, object]]] = defaultdict(list)
+        for response in responses:
+            history[response["application_id"]].append(dict(response))
+        searches: dict[str, list[str]] = defaultdict(list)
+        for item in found:
+            searches[JobPosting.url_for(item["linkedin_id"])].append(item["search"])
+        return [
+            self._from_row(
+                row,
+                {
+                    "response": history[row["id"]][-1] if row["id"] in history else None,
+                    "response_stages": [response["stage"] for response in history.get(row["id"], ())],
+                    "searches": searches.get(row["job_key"], ()),
+                },
+            )
+            for row in rows
+        ]
 
     def is_current(self, application: JobApplication) -> bool:
         with self._database.connect() as connection:
@@ -291,8 +312,8 @@ class SqliteApplicationRepository(ApplicationRepository):
         return row
 
     @classmethod
-    def _from_row(cls, row: sqlite3.Row, response: dict[str, object] | None = None) -> JobApplication:
-        data = {**dict(row), "response": response}
+    def _from_row(cls, row: sqlite3.Row, more: Mapping[str, object] | None = None) -> JobApplication:
+        data = {**dict(row), **(more or {})}
         for column in cls._TERM_COLUMNS:
             data[column] = json.loads(data[column])
         return JobApplication.model_validate(data)

@@ -68,6 +68,11 @@ class SearchQuery(StrictModel):
     workplace_types: list[WorkplaceType] | None = Field(default=None, min_length=1)
     url: HttpUrl | None = None
 
+    @property
+    def name(self) -> str:
+        """Como a pessoa vê a busca, no log e nas estatísticas."""
+        return f"{self.keywords} ({self.location})"
+
     def key(self) -> str:
         """Identifica a busca entre execuções; mudar texto, local, modalidades ou URL faz dela outra busca."""
         workplaces = ",".join(sorted(self.workplace_types or []))

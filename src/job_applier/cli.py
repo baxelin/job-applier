@@ -1,4 +1,6 @@
 import argparse
+import logging
+import sqlite3
 import sys
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager, nullcontext
@@ -32,6 +34,7 @@ from job_applier.linkedin.job_scanner import JobScanner
 from job_applier.linkedin.linkedin_browser import JobBrowser, LinkedInBrowser
 from job_applier.linkedin.pacer import Pacer
 from job_applier.linkedin.search_and_apply import SearchAndApply
+from job_applier.linkedin.search_log_recovery import SearchLogRecovery
 from job_applier.matching.location_policy import LocationPolicy
 from job_applier.models.automation_settings import AutomationSettings
 from job_applier.models.base_data import BaseData
@@ -39,6 +42,7 @@ from job_applier.models.job_application import JobApplication
 from job_applier.onboarding.onboarding import Onboarding
 from job_applier.onboarding.profile_importer import ProfileImporter
 from job_applier.reporting.daily_summary import DailySummaryBuilder
+from job_applier.reporting.statistics import StatisticsBuilder
 from job_applier.resume.resume_archive import ResumeArchive
 from job_applier.resume.resume_generator import ResumeGenerator
 from job_applier.resume.resume_upload_file import ResumeUploadFileLoader
@@ -52,6 +56,7 @@ from job_applier.storage.database_backups import DatabaseUpdateError
 from job_applier.storage.excel_report_writer import ExcelReportWriter
 from job_applier.storage.company_response_repository import SqliteCompanyResponseRepository
 from job_applier.storage.company_responses import CompanyResponses
+from job_applier.storage.job_discovery_repository import SqliteJobDiscoveryRepository
 from job_applier.storage.job_marker import JobMarker
 from job_applier.storage.job_marking_repository import SqliteJobMarkingRepository
 from job_applier.storage.saved_job_search import SavedJobSearch
@@ -67,6 +72,8 @@ from job_applier.web.command_runner import CommandRunner, ProgramLauncher
 from job_applier.web.open_panel import OpenPanel
 from job_applier.web.server import LocalWebServer
 from job_applier.web.web_app import WebApp
+
+logger = logging.getLogger(__name__)
 
 
 class CommandLine:
@@ -267,12 +274,28 @@ class CommandLine:
                 SqliteJobMarkingRepository(self._database), applications, report, is_busy=self._browser_lock().is_busy
             ),
             CompanyResponses(self._company_responses(), applications, report),
+            StatisticsBuilder(applications, self._discoveries()),
         )
+
+        def open_server() -> LocalWebServer:
+            self._recover_old_searches()
+            return LocalWebServer.on_available_port(app, port)
+
         return WebCommand(
-            lambda: LocalWebServer.on_available_port(app, port),
+            open_server,
             OpenPanel(self._activity_dir, RuntimeEnvironment().name),
             on_close=runner.shutdown,
         )
+
+    def _recover_old_searches(self) -> None:
+        """Só as estatísticas dependem disto: um log ilegível ou o banco ocupado não impede o painel de abrir."""
+        try:
+            SearchLogRecovery(self._data_dir / "logs", self._discoveries()).run()
+        except (DatabaseUpdateError, sqlite3.Error, OSError, ValueError) as error:
+            logger.warning("Não li as buscas antigas nos logs desta vez: %s", error)
+
+    def _discoveries(self) -> SqliteJobDiscoveryRepository:
+        return SqliteJobDiscoveryRepository(self._database)
 
     def _company_responses(self) -> SqliteCompanyResponseRepository:
         return SqliteCompanyResponseRepository(self._database)
@@ -346,6 +369,7 @@ class CommandLine:
             on_easy_apply_resume=on_easy_apply_resume,
             progress=SqliteSearchProgressRepository(self._database),
             unreadable=SqliteUnreadableJobRepository(self._database),
+            discoveries=self._discoveries(),
         )
 
     def _rehearsal_command(self, max_jobs: int, retry_pending: bool) -> ScanCommand[LinkedInBrowser]:

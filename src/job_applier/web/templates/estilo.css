@@ -45,6 +45,20 @@ button.option:hover { color: #fff; background: var(--accent); filter: none; }
 
 .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
 .filters .buttons { grid-column: 1 / -1; align-items: center; }
+.slice { background: #fff; border: 1px solid var(--line); overflow-wrap: anywhere; }
+table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+th, td { padding: 0.45rem 0.6rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+thead th { color: var(--muted); font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
+tbody th { min-width: 9rem; font-weight: 400; overflow-wrap: anywhere; }
+td { font-variant-numeric: tabular-nums; }
+.share { white-space: nowrap; }
+tfoot th, tfoot td { font-weight: 600; border-bottom: 0; }
+.scroll { overflow-x: auto; }
+.few { display: block; color: var(--muted); font-size: 0.85rem; }
+.weeks { margin-bottom: 0.6rem; table-layout: fixed; }
+.weeks th:first-child { width: 9rem; white-space: nowrap; }
+.weeks td { vertical-align: middle; }
+.bar { display: inline-block; height: 0.9rem; margin-right: 0.5rem; vertical-align: -0.1rem; background: var(--accent); border-radius: 0 4px 4px 0; }
 .job { overflow-wrap: anywhere; }
 .job p { margin: 0 0 0.4rem; }
 .note { white-space: pre-wrap; }

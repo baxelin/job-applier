@@ -8,12 +8,15 @@ from job_applier.linkedin.job_scanner import JobScanner
 from job_applier.linkedin.linkedin_browser import JobBrowser, PageLoadError
 from job_applier.linkedin.pacer import Pacer
 from job_applier.linkedin.page_snapshot import PageSnapshot
+from job_applier.linkedin.search_log_recovery import SearchLogRecovery
 from job_applier.models.base import Locale
 from job_applier.models.job_application import ApplicationStatus, ScanStatus
 from job_applier.models.job_posting import JobPosting
+from job_applier.models.skip_reason import SkipReason
 from job_applier.resume.resume_archive import ResumeArchive
 from job_applier.resume.resume_generator import ResumeGenerator
 from job_applier.storage.application_repository import SqliteApplicationRepository
+from job_applier.storage.job_discovery_repository import SqliteJobDiscoveryRepository
 from job_applier.storage.search_progress_repository import (
     SearchProgressRepository,
     SqliteSearchProgressRepository,
@@ -130,6 +133,7 @@ def make_scanner(example_base_data, applications, tmp_path):
             unreadable=unreadable,
             on_easy_apply_resume=on_easy_apply_resume,
             now=now,
+            discoveries=SqliteJobDiscoveryRepository(database_for(tmp_path)),
         )
 
     return build
@@ -671,3 +675,63 @@ class TestSearchesThatWereNotFullyRead:
 
         assert "layout do LinkedIn pode ter mudado" in result.reason
         assert unreadable.failed_days("1") == unreadable.failed_days("2") == 0
+
+
+class TestWhichSearchFoundTheJob:
+    FIRST, SECOND = "Desenvolvedor Júnior (São Paulo, SP)", "Estágio Desenvolvimento de Software (São Paulo, SP)"
+
+    @pytest.fixture
+    def scan(self, make_scanner, example_base_data):
+        def run(browser: FakeBrowser) -> None:
+            make_scanner(browser, searches=example_base_data.settings.searches[:2]).run()
+
+        return run
+
+    def test_registers_every_search_that_found_the_job(self, scan, applications):
+        scan(FakeBrowser([["1"]], {"1": dev_job()}))
+
+        assert applications.list_all()[0].searches == (self.FIRST, self.SECOND)
+
+    def test_registers_what_was_skipped_without_opening(self, scan, tmp_path):
+        scan(FakeBrowser([[("1", "Desenvolvedor Sênior", "Empresa X"), ("2", "Dev", "BairesDev")]], {}))
+
+        skipped = SqliteJobDiscoveryRepository(database_for(tmp_path)).list_skipped()
+        assert [(item.linkedin_id, SkipReason.of_text(item.reason)) for item in skipped] == [
+            ("1", SkipReason.TITLE), ("2", SkipReason.BLOCKED_COMPANY),
+        ]
+
+    def test_a_republished_job_is_grouped_as_repeated(self, scan, applications, tmp_path):
+        applications.save(application(company="Empresa X", title="Desenvolvedor Python Júnior"))
+        scan(FakeBrowser([[("9", "Desenvolvedor Python Júnior", "Empresa X")]], {}))
+
+        [skipped] = SqliteJobDiscoveryRepository(database_for(tmp_path)).list_skipped()
+        assert SkipReason.of_text(skipped.reason) is SkipReason.REPEATED
+
+    def test_every_reason_to_skip_an_open_job_has_a_group(self, scan, applications):
+        pages = {
+            "1": dev_job("Desenvolvedor Sênior"),
+            "2": job_page(title="Analista de TI", description="<p>Help desk, service desk e suporte técnico.</p>"),
+            "3": job_page(title="Entwickler", description=f"<p>{GERMAN}</p>"),
+        }
+        scan(FakeBrowser([list(pages)], pages))
+
+        reasons = [SkipReason.of(item) for item in reversed(applications.list_all())]
+        assert reasons == [SkipReason.TITLE, SkipReason.UNWANTED_AREA, SkipReason.LANGUAGE]
+
+    def test_the_log_tells_the_same_story(self, scan, applications, tmp_path, caplog):
+        """A recuperação das vagas antigas depende dos textos que a busca escreve no log."""
+        with caplog.at_level("INFO"):
+            scan(FakeBrowser([["1", ("2", "Dev", "BairesDev")]], {"1": dev_job()}))
+        logs = tmp_path / "logs"
+        logs.mkdir()
+        lines = "".join(f"29/10 09:00:00 {record.getMessage()}\n" for record in caplog.records)
+        (logs / "2026-10-29.log").write_text(lines, encoding="utf-8")
+        other = tmp_path / "outra"
+        discoveries = SqliteJobDiscoveryRepository(database_for(other))
+        copy = SqliteApplicationRepository(database_for(other))
+        copy.save(applications.list_all()[0])
+
+        SearchLogRecovery(logs, discoveries).run()
+
+        assert copy.list_all()[0].searches == (self.FIRST,)
+        assert [item.linkedin_id for item in discoveries.list_skipped()] == ["2"]

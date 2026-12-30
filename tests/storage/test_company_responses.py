@@ -83,7 +83,7 @@ class TestAdd:
         add(sent, OFFER)
 
         [job] = applications.list_all()
-        assert job.model_copy(update={"response": None}) == sent
+        assert job.model_copy(update={"response": None, "response_stages": ()}) == sent
         assert not in_any_queue(applications)
 
     @pytest.mark.parametrize("status", [item for item in ApplicationStatus if item is not ApplicationStatus.APPLIED])
@@ -235,7 +235,7 @@ class TestUndoingTheMarking:
 
 
 class TestMigration:
-    def test_version_11_gains_only_the_new_table(self, tmp_path):
+    def test_version_11_gains_only_new_tables(self, tmp_path):
         path = tmp_path / "versao-11.db"
         with closing(sqlite3.connect(path)) as connection:
             for script in Database._MIGRATIONS[:11]:
@@ -247,7 +247,7 @@ class TestMigration:
             after = self._schema(connection)
 
         new = {name for name in after if name not in before}
-        assert new == {"company_responses", "company_responses_by_application"}
+        assert {"company_responses", "company_responses_by_application"} <= new
         assert {name: after[name] for name in before} == before
 
     @staticmethod

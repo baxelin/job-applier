@@ -1,5 +1,6 @@
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
+from datetime import date
 from typing import ClassVar, Self
 from urllib.parse import parse_qsl, urlencode
 
@@ -8,6 +9,7 @@ from job_applier.models.company_response import ResponseStage
 from job_applier.models.job_application import ApplicationStatus, JobApplication
 from job_applier.models.recruiting_platform import RecruitingPlatformCatalog
 from job_applier.storage.saved_job_search import SavedJobSearch
+from job_applier.web.statistics_slice import StatisticsSlice
 
 
 @dataclass(frozen=True)
@@ -72,6 +74,8 @@ class JobFilter:
     """O que a pessoa escolheu na tela. Vem do endereço da página, então valor desconhecido vira o padrão."""
 
     OUTSIDE_INHIRE: ClassVar = "fora_da_inhire"
+    NO_PLATFORM: ClassVar = "nao_informado"
+    NO_PLATFORM_LABEL: ClassVar = "Site não informado"
     BY_FIT: ClassVar = "aderencia"
 
     text: str = ""
@@ -80,6 +84,7 @@ class JobFilter:
     platform: str = ""
     order: str = ""
     page: int = 1
+    slice: StatisticsSlice = field(default_factory=StatisticsSlice)
 
     @classmethod
     def from_query(cls, query: Mapping[str, str]) -> Self:
@@ -90,6 +95,7 @@ class JobFilter:
             platform=query.get("onde", ""),
             order=cls.BY_FIT if query.get("ordem") == cls.BY_FIT else "",
             page=cls._page_number(query.get("pagina", "")),
+            slice=StatisticsSlice.from_query(query),
         )
 
     @classmethod
@@ -108,7 +114,7 @@ class JobFilter:
     def query(self) -> str:
         chosen = {
             "busca": self.text, "situacao": self.situation, "retorno": self.response, "onde": self.platform,
-            "ordem": self.order,
+            "ordem": self.order, **self.slice.params,
         }
         return urlencode({**{name: value for name, value in chosen.items() if value}, "pagina": self.page})
 
@@ -118,6 +124,8 @@ class JobFilter:
     def _matches_platform(self, job: JobApplication) -> bool:
         if self.platform == self.OUTSIDE_INHIRE:
             return not job.is_on_inhire
+        if self.platform == self.NO_PLATFORM:
+            return job.platform is None
         return not self.platform or (job.platform is not None and job.platform.name == self.platform)
 
     @staticmethod
@@ -139,11 +147,11 @@ class JobList:
 
     PAGE_SIZE = 50
 
-    def __init__(self, jobs: Sequence[JobApplication], chosen: JobFilter) -> None:
+    def __init__(self, jobs: Sequence[JobApplication], chosen: JobFilter, today: date) -> None:
         self.chosen = chosen
         self.is_empty = not jobs
         self._platforms = {job.platform.name for job in jobs if job.platform}
-        self._candidates = [job for job in jobs if chosen.matches_text_and_platform(job)]
+        self._candidates = [job for job in jobs if chosen.matches_text_and_platform(job) and chosen.slice.matches(job, today)]
         self._situation = Situations.by_id(chosen.situation)
         self._response = ResponseSituations.by_id(chosen.response)
         found = [job for job in self._candidates if self._situation.matches(job) and self._response.matches(job)]
@@ -175,10 +183,12 @@ class JobList:
     @property
     def platforms(self) -> list[Option]:
         inhire = RecruitingPlatformCatalog.INHIRE.name
-        names = self._platforms | ({self.chosen.platform} - {"", JobFilter.OUTSIDE_INHIRE})
+        names = self._platforms | ({self.chosen.platform} - {"", JobFilter.OUTSIDE_INHIRE, JobFilter.NO_PLATFORM})
         options = [Option("", "Qualquer lugar"), *(Option(name, name) for name in sorted(names, key=str.lower))]
         if inhire in names or self.chosen.platform == JobFilter.OUTSIDE_INHIRE:
             options.append(Option(JobFilter.OUTSIDE_INHIRE, f"Todos, menos a {inhire}"))
+        if self.chosen.platform == JobFilter.NO_PLATFORM:
+            options.append(Option(JobFilter.NO_PLATFORM, JobFilter.NO_PLATFORM_LABEL))
         return options
 
     @property

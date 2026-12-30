@@ -30,7 +30,7 @@ Itens marcados com **(testado)** foram reproduzidos; os outros problemas vieram 
 - [x] Tela de vagas no painel: lista com filtros, link da vaga, CV e observação, sem depender da planilha.
 - [x] Marcar uma vaga pelo painel como aplicada manualmente, descartada ou conferida depois de um erro.
 - [x] Acompanhar o retorno das empresas (em análise, entrevista, recusa, proposta), com data e anotações.
-- [ ] Estatísticas: envios por semana, taxa de resposta por busca, área e plataforma, e motivos mais comuns de vaga ignorada.
+- [x] Estatísticas: envios por semana, taxa de resposta por busca, área e plataforma, e motivos mais comuns de vaga ignorada.
 - [ ] Termos mais pedidos que faltam no CV, somando as vagas do banco, para orientar os estudos e a revisão do glossário.
 - [ ] Repetir só as vagas pendentes cujas perguntas já têm resposta, em vez de reabrir todas.
 - [ ] Rever, editar e apagar respostas pelo painel; esconder da lista a pergunta já respondida que espera nova tentativa.

@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Estatísticas · job-applier{% endblock %}
+{% macro linked(count, url) %}{% if count %}<a href="{{ url }}">{{ count }}</a>{% else %}0{% endif %}{% endmacro %}
+{% macro share(count, percentage, rate, url) %}{% if rate.evaluated %}<span class="share">{{ linked(count, url) }} de {{ rate.evaluated }}{% if percentage is not none %} <strong>({{ percentage }}%)</strong>{% endif %}</span>{% else %}–{% endif %}{% endmacro %}
+{% macro rate_cells(rate, group) %}
+<td>{{ linked(rate.sent, sent_url(group)) }}</td>
+<td>{{ linked(rate.recent, sent_url(group, taxa=measures.RECENT.value)) }}</td>
+<td>{{ share(rate.answered, rate.answered_percentage, rate, sent_url(group, taxa=measures.ANSWERED.value)) }}</td>
+<td>{{ share(rate.invited, rate.invited_percentage, rate, sent_url(group, taxa=measures.INVITED.value)) }}{% if rate.evaluated and not rate.is_reliable %}<span class="few">poucos envios para comparar</span>{% endif %}</td>
+{% endmacro %}
+{% macro rate_table(title, rates, name_of, group_of) %}
+<div class="scroll"><table>
+  <thead><tr><th>{{ title }}</th><th>Enviadas</th><th>Recentes</th><th>Responderam</th><th>Chamaram</th></tr></thead>
+  <tbody>{% for rate in rates %}<tr><th scope="row">{{ name_of(rate.name) }}</th>{{ rate_cells(rate, group_of(rate.name)) }}</tr>{% endfor %}</tbody>
+</table></div>
+{% endmacro %}
+{% block content %}
+<h1>Estatísticas</h1>
+{% if statistics.is_empty %}
+<p class="hint">Ainda não há vagas para contar. Comece por <a href="/executar">Rodar</a>.</p>
+{% else %}
+
+<section class="card">
+  <h2>Envios por semana</h2>
+  {% if statistics.has_sends %}
+  {% set weeks = statistics.weeks %}
+  <table class="weeks">
+    <thead><tr><th>Semana de</th><th>Enviadas</th></tr></thead>
+    <tbody>
+    {% if weeks.earlier %}<tr><th scope="row">Antes</th><td>{{ linked(weeks.earlier.count, sent_url({}, semana=weeks.earlier.week.id)) }}</td></tr>{% endif %}
+    {% for row in weeks.rows %}<tr><th scope="row">{{ row.start.strftime("%d/%m") }}{% if row.is_current %} (atual){% endif %}</th><td>{% if row.count %}<span class="bar" style="width: {{ (70 * row.count / weeks.largest) | round(1) }}%"></span>{% endif %}{{ linked(row.count, sent_url({}, semana=row.week.id)) }}</td></tr>
+    {% endfor %}
+    {% if weeks.undated %}<tr><th scope="row">Sem o dia</th><td>{{ linked(weeks.undated, sent_url({}, semana="sem_data")) }}</td></tr>{% endif %}
+    </tbody>
+  </table>
+  <p class="hint">Cada semana vai de segunda a domingo.</p>
+  {% else %}<p>Nenhuma candidatura enviada ainda.</p>{% endif %}
+</section>
+
+{% if statistics.has_sends %}
+<section class="card">
+  <h2>Respostas das empresas</h2>
+  <div class="scroll"><table>
+    <thead><tr><th></th><th>Enviadas</th><th>Recentes</th><th>Responderam</th><th>Chamaram</th></tr></thead>
+    <tbody><tr><th scope="row">Todas</th>{{ rate_cells(statistics.overall, {}) }}</tr></tbody>
+  </table></div>
+  <ul class="hint">
+    <li><strong>Responderam:</strong> entrevista, proposta ou recusa. "Em análise" não conta.</li>
+    <li><strong>Chamaram:</strong> entrevista ou proposta, mesmo que depois tenha vindo uma recusa.</li>
+    <li><strong>Recentes:</strong> enviadas há menos de {{ rules.DAYS_TO_ANSWER }} dias. Ficam fora da conta até completar o prazo.</li>
+    <li>A porcentagem aparece a partir de {{ rules.MINIMUM_SENDS }} envios que já completaram o prazo.</li>
+    <li>Os números dependem dos retornos que você registra em <a href="/vagas?situacao=candidatura_enviada">Vagas</a>.</li>
+  </ul>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>Por busca</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Busca</th><th>Achou</th><th>Também achou</th><th>Enviadas</th><th>Recentes</th><th>Responderam</th><th>Chamaram</th></tr></thead>
+    <tbody>{% for row in statistics.by_search %}{% set group = of_search(row.rate.name) %}<tr><th scope="row">{{ search_name(row.rate.name) }}</th><td>{{ linked(row.found, found_url(group)) }}</td><td>{{ row.also_found }}</td>{{ rate_cells(row.rate, group) }}</tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="hint">Quando duas buscas acham a mesma vaga, ela conta para a primeira, e a outra ganha um ponto em "Também achou". As buscas do começo da configuração rodam antes, então levam vantagem.</p>
+</section>
+
+{% if statistics.has_sends %}
+<section class="card">
+  <h2>Por área</h2>
+  {{ rate_table("Área", statistics.by_area, area_name, of_area) }}
+</section>
+
+<section class="card">
+  <h2>Por plataforma</h2>
+  {{ rate_table("Onde", statistics.by_platform, platform_name, of_platform) }}
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>Por que as vagas foram ignoradas</h2>
+  {% if statistics.reasons %}
+  <div class="scroll"><table>
+    <thead><tr><th>Motivo</th><th>Total</th><th>Abertas pelo robô</th><th>Puladas na lista</th></tr></thead>
+    <tbody>{% for row in statistics.reasons %}<tr><th scope="row">{{ row.reason.label }}</th><td>{{ row.total }}</td><td>{{ linked(row.opened, skipped_url(motivo=row.reason.value)) }}</td><td>{{ row.listed }}</td></tr>{% endfor %}</tbody>
+    <tfoot><tr><th scope="row">Total</th><td>{{ statistics.opened_skips + statistics.listed_skips }}</td><td>{{ linked(statistics.opened_skips, skipped_url()) }}</td><td>{{ statistics.listed_skips }}</td></tr></tfoot>
+  </table></div>
+  <p class="hint">As puladas na lista foram descartadas pela empresa, pelo título ou por serem repetidas, sem abrir. Por isso não aparecem em Vagas.</p>
+  {% else %}<p>Nenhuma vaga ignorada pelos filtros.</p>{% endif %}
+  {% if statistics.discarded %}<p>Descartadas por você: {{ linked(statistics.discarded, discarded_url) }}</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

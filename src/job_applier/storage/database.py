@@ -175,6 +175,20 @@ class Database:
         );
         CREATE INDEX company_responses_by_application ON company_responses (application_id);
         """,
+        # 13: buscas que encontraram cada vaga e vagas puladas na lista, só para as estatísticas
+        """
+        CREATE TABLE job_searches (
+            linkedin_id TEXT NOT NULL,
+            search TEXT NOT NULL,
+            found_at TEXT NOT NULL,
+            PRIMARY KEY (linkedin_id, search)
+        );
+        CREATE TABLE skipped_cards (
+            linkedin_id TEXT PRIMARY KEY,
+            reason TEXT NOT NULL,
+            skipped_at TEXT NOT NULL
+        );
+        """,
     )
 
     def __init__(self, path: Path, backups: DatabaseBackups | None = None) -> None:

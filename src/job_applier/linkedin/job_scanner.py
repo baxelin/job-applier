@@ -22,6 +22,7 @@ from job_applier.resume.pdf_exporter import PdfExportError
 from job_applier.resume.resume_generator import JobEvaluation, ResumeGenerator
 from job_applier.storage.application_repository import ApplicationRepository
 from job_applier.storage.application_tracker import ApplicationTracker
+from job_applier.storage.job_discovery_repository import JobDiscoveryRepository, JobFound, JobSkipped
 from job_applier.storage.search_progress_repository import SearchProgressRepository
 from job_applier.storage.unreadable_job_repository import UnreadableJobRepository
 
@@ -59,6 +60,9 @@ class JobScanner:
     uma vez para confirmar. A vaga que não pôde ser lida fica sem registro e é reaberta na próxima execução, até
     ser abandonada (UnreadableJobs).
 
+    Cada busca que encontra uma vaga e cada vaga pulada na lista ficam registradas para as estatísticas. As mensagens
+    de busca, de vaga aberta e de vaga pulada no log também são lidas depois, pelo SearchLogRecovery.
+
     Para na hora ao primeiro sinal de captcha, logout ou bloqueio, ao atingir o limite diário,
     quando várias páginas seguidas não forem reconhecidas (provável mudança de layout) ou não carregarem
     (site ou conexão fora do ar).
@@ -81,6 +85,7 @@ class JobScanner:
         progress: SearchProgressRepository | None = None,
         now: Callable[[], datetime] = datetime.now,
         unreadable: UnreadableJobRepository | None = None,
+        discoveries: JobDiscoveryRepository | None = None,
     ) -> None:
         self._browser = browser
         self._settings = settings
@@ -92,6 +97,7 @@ class JobScanner:
         self._max_jobs = max_jobs
         self._on_easy_apply_resume = on_easy_apply_resume
         self._now = now
+        self._discoveries = discoveries
         self._window = SearchWindow(
             settings.filters.posted_within_hours, settings.scan.window_margin_hours, progress, now
         )
@@ -147,13 +153,13 @@ class JobScanner:
         started_at = self._now()
         hours = self._window.hours_for(search)
         window = f"publicadas nas últimas {hours} h" if hours else "sem limite de data"
-        logger.info("Busca: %s (%s), %s", search.keywords, search.location, window)
+        logger.info("Busca: %s, %s", search.name, window)
         self._search_problems = []
         self._scan_pages(search, hours)
         if not self._search_problems:
             self._window.mark_completed(search, started_at)
             return
-        problems = f"{search.keywords} ({search.location}): {'; '.join(self._search_problems)}"
+        problems = f"{search.name}: {'; '.join(self._search_problems)}"
         self._repeated_searches.append(problems)
         logger.warning("A próxima execução repete esta busca na mesma janela. %s.", problems)
 
@@ -173,7 +179,7 @@ class JobScanner:
                 return
             previous = results
             for card in results.cards:
-                self._consider(card)
+                self._consider(card, search)
 
     def _read_results(self, url: str, previous: SearchResultsPage | None) -> SearchResultsPage:
         """Lê a página de resultados, reabrindo uma vez a que pode ter sido lida antes de as vagas aparecerem."""
@@ -195,11 +201,13 @@ class JobScanner:
         self._save_first_search_page()
         return self._search_parser.read(snapshot)
 
-    def _consider(self, card: JobCard) -> None:
+    def _consider(self, card: JobCard, search: SearchQuery) -> None:
         if self._applications.exists(JobPosting.url_for(card.linkedin_id)):
+            self._register(JobFound(card.linkedin_id, search.name, self._now()))
             return
         if reason := self._card_skip_reason(card):
             logger.info("Pulada na lista, sem abrir: vaga %s (%s)", card.linkedin_id, reason)
+            self._register(JobSkipped(card.linkedin_id, reason, self._now()))
             return
         if self._unreadable.is_abandoned(card.linkedin_id):
             self._report_abandoned(card.linkedin_id)
@@ -207,7 +215,11 @@ class JobScanner:
         if self._unreadable.failed_in_this_run(card.linkedin_id):
             self._search_problems.append(f"vaga {card.linkedin_id} já falhou nesta execução")
             return
-        self._scan_job(card.linkedin_id)
+        self._scan_job(card.linkedin_id, search)
+
+    def _register(self, discovery: JobFound | JobSkipped) -> None:
+        if self._discoveries:
+            self._discoveries.record([discovery])
 
     def _report_abandoned(self, job_id: str) -> None:
         url = JobPosting.url_for(job_id)
@@ -235,10 +247,11 @@ class JobScanner:
             self._browser.save_snapshot("busca")
             self._search_page_saved = True
 
-    def _scan_job(self, job_id: str) -> None:
+    def _scan_job(self, job_id: str, search: SearchQuery) -> None:
         self._ensure_can_continue()
         self._pacer.between_actions()
         logger.info("Abrindo vaga %s.", job_id)
+        self._register(JobFound(job_id, search.name, self._now()))
         try:
             snapshot = self._browser.open_job(job_id)
         except PageLoadError as error:

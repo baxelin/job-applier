@@ -14,6 +14,7 @@ from job_applier.models.form_field import FieldKind
 from job_applier.onboarding.onboarding import Onboarding
 from job_applier.onboarding.resume_builder import ProfileError
 from job_applier.reporting.daily_summary import DailySummaryBuilder
+from job_applier.reporting.statistics import StatisticsBuilder
 from job_applier.resume.saved_resumes import SavedResumes
 from job_applier.storage.application_repository import ApplicationRepository
 from job_applier.storage.company_responses import CompanyResponses
@@ -28,6 +29,7 @@ from job_applier.web.http import Request, Response
 from job_applier.web.job_marking_pages import JobMarkingPages
 from job_applier.web.job_pages import JobPages
 from job_applier.web.router import Router
+from job_applier.web.statistics_pages import StatisticsPages
 from job_applier.web.web_link import WebLink
 
 logger = logging.getLogger(__name__)
@@ -35,7 +37,7 @@ logger = logging.getLogger(__name__)
 
 class WebApp:
     """Interface no navegador: painel do dia, perfil (onboarding), botões para rodar os comandos,
-    vagas, perguntas que travam vagas e cartas de apresentação."""
+    vagas, estatísticas, perguntas que travam vagas e cartas de apresentação."""
 
     TEMPLATES_DIR = Path(__file__).parent / "templates"
     OPTION_TRANSLATIONS = {"Yes": "Sim", "No": "Não"}
@@ -54,6 +56,7 @@ class WebApp:
         saved_resumes: SavedResumes,
         marker: JobMarker,
         company_responses: CompanyResponses,
+        statistics: StatisticsBuilder,
         today: Callable[[], date] = date.today,
     ) -> None:
         self._data_folder = data_folder
@@ -80,7 +83,8 @@ class WebApp:
         self._router.get("/executar/andamento", self._command_progress)
         self._router.get("/estilo.css", self._stylesheet)
         CoverLetterPages(cover_letters, saved_jobs, self._page_with_menu).register(self._router)
-        JobPages(applications, saved_resumes, base_data_loader, self._page_with_menu).register(self._router)
+        JobPages(applications, saved_resumes, base_data_loader, self._page_with_menu, today).register(self._router)
+        StatisticsPages(statistics, base_data_loader, self._page_with_menu, today).register(self._router)
         JobMarkingPages(marker, self._page_with_menu).register(self._router)
         CompanyResponsePages(company_responses, self._page_with_menu).register(self._router)
 

@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from datetime import date
 from pathlib import PurePosixPath
 
 from job_applier.config.base_data_loader import BaseDataLoader
@@ -10,11 +11,13 @@ from job_applier.resume.resume_file_namer import ResumeFileNamer
 from job_applier.resume.resume_upload_file import MissingResumeError
 from job_applier.resume.saved_resumes import SavedResumes
 from job_applier.storage.application_repository import ApplicationRepository
+from job_applier.web.area_names import AreaNames
 from job_applier.web.company_response_pages import CompanyResponsePages
 from job_applier.web.http import Request, Response
 from job_applier.web.job_list import JobFilter, JobList
 from job_applier.web.job_marking_pages import JobMarkingPages
 from job_applier.web.router import Router
+from job_applier.web.statistics_slice import StatisticsSlice
 
 
 class JobPages:
@@ -27,11 +30,13 @@ class JobPages:
         resumes: SavedResumes,
         base_data_loader: BaseDataLoader,
         render: Callable[..., Response],
+        today: Callable[[], date],
     ) -> None:
         self._applications = applications
         self._resumes = resumes
         self._base_data_loader = base_data_loader
         self._render = render
+        self._today = today
         self._namer = ResumeFileNamer()
 
     def register(self, router: Router) -> None:
@@ -42,7 +47,8 @@ class JobPages:
         jobs, chosen = self._applications.list_all(), JobFilter.from_query(request.query)
         return self._render(
             "vagas.html",
-            list=JobList(jobs, chosen),
+            list=JobList(jobs, chosen, self._today()),
+            slice_labels=self._slice_labels(chosen.slice),
             changed=next((job for job in jobs if str(job.id) == request.query.get("mudou")), None),
             sheet_is_open="planilha" in request.query,
             marking_links=lambda job: JobMarkingPages.links_for(job, chosen),
@@ -52,6 +58,13 @@ class JobPages:
             note_of=self._note_of,
             has_resume=self._resumes.has,
         )
+
+    def _slice_labels(self, chosen: StatisticsSlice) -> list[str]:
+        """O recorte das Estatísticas em palavras; vazio quando a lista não veio de lá."""
+        labels = [part.label for part in (chosen.week, chosen.measure, chosen.reason) if part]
+        if chosen.area:
+            labels.insert(0, f"Área: {AreaNames.describe(chosen.area, AreaNames(self._base_data_loader).load())}")
+        return [chosen.search_label, *labels] if chosen.search else labels
 
     def _resume(self, request: Request) -> Response:
         job_id = request.query.get("id", "")
