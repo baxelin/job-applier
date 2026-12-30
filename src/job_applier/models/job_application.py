@@ -83,6 +83,11 @@ class JobApplication(StrictModel):
         return self.status is ApplicationStatus.SKIPPED and self.marking is MarkingAction.DISCARDED
 
     @property
+    def focus_areas(self) -> list[str]:
+        """As áreas da vaga: focus junta as de uma vaga de várias ("dev + devops")."""
+        return self.focus.split(" + ")
+
+    @property
     def first_search(self) -> str | None:
         return self.searches[0] if self.searches else None
 

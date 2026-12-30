@@ -7,6 +7,7 @@ from job_applier.config.json_model_loader import DataFileError
 from job_applier.models.application_labels import ApplicationLabels
 from job_applier.models.base import Locale
 from job_applier.models.job_application import ApplicationStatus, JobApplication
+from job_applier.reporting.study_guide import StudyGuideBuilder
 from job_applier.resume.resume_file_namer import ResumeFileNamer
 from job_applier.resume.resume_upload_file import MissingResumeError
 from job_applier.resume.saved_resumes import SavedResumes
@@ -18,6 +19,7 @@ from job_applier.web.job_list import JobFilter, JobList
 from job_applier.web.job_marking_pages import JobMarkingPages
 from job_applier.web.router import Router
 from job_applier.web.statistics_slice import StatisticsSlice
+from job_applier.web.study_slice import StudySlice
 
 
 class JobPages:
@@ -29,12 +31,14 @@ class JobPages:
         applications: ApplicationRepository,
         resumes: SavedResumes,
         base_data_loader: BaseDataLoader,
+        study_guide: StudyGuideBuilder,
         render: Callable[..., Response],
         today: Callable[[], date],
     ) -> None:
         self._applications = applications
         self._resumes = resumes
         self._base_data_loader = base_data_loader
+        self._study_guide = study_guide
         self._render = render
         self._today = today
         self._namer = ResumeFileNamer()
@@ -45,10 +49,12 @@ class JobPages:
 
     def _list(self, request: Request) -> Response:
         jobs, chosen = self._applications.list_all(), JobFilter.from_query(request.query)
+        asking = self._study_guide.jobs_asking(chosen.study.term, chosen.study.word, chosen.study.area)
         return self._render(
             "vagas.html",
-            list=JobList(jobs, chosen, self._today()),
+            list=JobList(jobs, chosen, self._today(), asking),
             slice_labels=self._slice_labels(chosen.slice),
+            study_labels=[] if asking is None else self._study_labels(chosen.study),
             changed=next((job for job in jobs if str(job.id) == request.query.get("mudou")), None),
             sheet_is_open="planilha" in request.query,
             marking_links=lambda job: JobMarkingPages.links_for(job, chosen),
@@ -65,6 +71,14 @@ class JobPages:
         if chosen.area:
             labels.insert(0, f"Área: {AreaNames.describe(chosen.area, AreaNames(self._base_data_loader).load())}")
         return [chosen.search_label, *labels] if chosen.search else labels
+
+    def _study_labels(self, chosen: StudySlice) -> list[str]:
+        glossary = self._base_data_loader.load().glossary
+        names = {term.id: term.name for term in glossary.terms}
+        labels = [f"Citam {chosen.word}" if chosen.word else f"Pedem {names[chosen.term]}"]
+        if chosen.area in {area.id for area in glossary.wanted_areas()}:
+            labels.append(f"Área: {AreaNames.describe(chosen.area, AreaNames(self._base_data_loader).load())}")
+        return labels
 
     def _resume(self, request: Request) -> Response:
         job_id = request.query.get("id", "")

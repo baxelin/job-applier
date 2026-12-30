@@ -16,8 +16,11 @@
 {% if slice_labels %}
 <p class="flash slice">Vindo das <a href="/estatisticas">Estatísticas</a>: <strong>{{ slice_labels | join(" · ") }}</strong> <a href="/vagas">Tirar este recorte</a></p>
 {% endif %}
+{% if study_labels %}
+<p class="flash slice">Vindo de <a href="/estudar">O que estudar</a>: <strong>{{ study_labels | join(" · ") }}</strong>, sem as repetidas nem as de área recusada. <a href="/vagas">Tirar este recorte</a></p>
+{% endif %}
 <form class="card fields filters" method="get" action="/vagas">
-  {% for name, value in list.chosen.slice.params.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+  {% for name, value in list.chosen.hidden_params.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
   <label>Empresa ou cargo <input type="text" name="busca" value="{{ list.chosen.text }}"></label>
   <label>Situação <select name="situacao">{{ options(list.situations, list.chosen.situation) }}</select></label>
   {% if list.responses %}<label>Retorno da empresa <select name="retorno">{{ options(list.responses, list.chosen.response) }}</select></label>{% endif %}

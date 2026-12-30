@@ -43,6 +43,7 @@ from job_applier.onboarding.onboarding import Onboarding
 from job_applier.onboarding.profile_importer import ProfileImporter
 from job_applier.reporting.daily_summary import DailySummaryBuilder
 from job_applier.reporting.statistics import StatisticsBuilder
+from job_applier.reporting.study_guide import StudyGuideBuilder
 from job_applier.resume.resume_archive import ResumeArchive
 from job_applier.resume.resume_generator import ResumeGenerator
 from job_applier.resume.resume_upload_file import ResumeUploadFileLoader
@@ -275,6 +276,7 @@ class CommandLine:
             ),
             CompanyResponses(self._company_responses(), applications, report),
             StatisticsBuilder(applications, self._discoveries()),
+            StudyGuideBuilder(applications, self._base_data_loader()),
         )
 
         def open_server() -> LocalWebServer:

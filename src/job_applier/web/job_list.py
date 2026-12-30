@@ -1,4 +1,4 @@
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import ClassVar, Self
@@ -10,6 +10,7 @@ from job_applier.models.job_application import ApplicationStatus, JobApplication
 from job_applier.models.recruiting_platform import RecruitingPlatformCatalog
 from job_applier.storage.saved_job_search import SavedJobSearch
 from job_applier.web.statistics_slice import StatisticsSlice
+from job_applier.web.study_slice import StudySlice
 
 
 @dataclass(frozen=True)
@@ -85,6 +86,7 @@ class JobFilter:
     order: str = ""
     page: int = 1
     slice: StatisticsSlice = field(default_factory=StatisticsSlice)
+    study: StudySlice = field(default_factory=StudySlice)
 
     @classmethod
     def from_query(cls, query: Mapping[str, str]) -> Self:
@@ -96,6 +98,7 @@ class JobFilter:
             order=cls.BY_FIT if query.get("ordem") == cls.BY_FIT else "",
             page=cls._page_number(query.get("pagina", "")),
             slice=StatisticsSlice.from_query(query),
+            study=StudySlice.from_query(query),
         )
 
     @classmethod
@@ -114,9 +117,14 @@ class JobFilter:
     def query(self) -> str:
         chosen = {
             "busca": self.text, "situacao": self.situation, "retorno": self.response, "onde": self.platform,
-            "ordem": self.order, **self.slice.params,
+            "ordem": self.order, **self.hidden_params,
         }
         return urlencode({**{name: value for name, value in chosen.items() if value}, "pagina": self.page})
+
+    @property
+    def hidden_params(self) -> dict[str, str]:
+        """O recorte que veio de outra tela e que o formulário de filtros não mostra."""
+        return {**self.slice.params, **self.study.params}
 
     def matches_text_and_platform(self, job: JobApplication) -> bool:
         return self._matches_platform(job) and (not self.text or SavedJobSearch.matches(self.text, job))
@@ -143,15 +151,25 @@ class Option:
 
 
 class JobList:
-    """As vagas que passam pelo filtro, uma página por vez, e as opções que cada filtro oferece."""
+    """As vagas que passam pelo filtro, uma página por vez, e as opções que cada filtro oferece.
+
+    only são as vagas (job_key) escolhidas em "O que estudar"; None = sem esse recorte.
+    """
 
     PAGE_SIZE = 50
 
-    def __init__(self, jobs: Sequence[JobApplication], chosen: JobFilter, today: date) -> None:
+    def __init__(
+        self, jobs: Sequence[JobApplication], chosen: JobFilter, today: date, only: Collection[str] | None = None
+    ) -> None:
         self.chosen = chosen
         self.is_empty = not jobs
         self._platforms = {job.platform.name for job in jobs if job.platform}
-        self._candidates = [job for job in jobs if chosen.matches_text_and_platform(job) and chosen.slice.matches(job, today)]
+        self._candidates = [
+            job for job in jobs
+            if (only is None or job.job_key in only)
+            and chosen.matches_text_and_platform(job)
+            and chosen.slice.matches(job, today)
+        ]
         self._situation = Situations.by_id(chosen.situation)
         self._response = ResponseSituations.by_id(chosen.response)
         found = [job for job in self._candidates if self._situation.matches(job) and self._response.matches(job)]

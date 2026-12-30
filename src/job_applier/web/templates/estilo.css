@@ -54,6 +54,7 @@ td { font-variant-numeric: tabular-nums; }
 .share { white-space: nowrap; }
 tfoot th, tfoot td { font-weight: 600; border-bottom: 0; }
 .scroll { overflow-x: auto; }
+summary { margin: 0.6rem 0; color: var(--accent); cursor: pointer; }
 .few { display: block; color: var(--muted); font-size: 0.85rem; }
 .weeks { margin-bottom: 0.6rem; table-layout: fixed; }
 .weeks th:first-child { width: 9rem; white-space: nowrap; }

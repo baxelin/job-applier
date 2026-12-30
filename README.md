@@ -194,6 +194,23 @@ Para os números fazerem sentido:
 - Se duas buscas acham a mesma vaga, ela conta para a primeira.
 - A busca das vagas antigas é recuperada dos arquivos de `data\logs`. Se você os apagou, elas aparecem como **Busca não registrada**.
 
+### Ver o que estudar
+
+Abra **O que estudar** no painel. A tela mostra o que as vagas mais pedem e não está no seu currículo. Ela só lê: não muda vaga, currículo nem configuração.
+
+- **Conhecimentos** e **Ferramentas e práticas** ficam em listas separadas, com quantas vagas pedem cada termo. Clique no número para ver as vagas.
+- **Perto do que você já sabe** aponta os estudos mais curtos: Django, para quem já tem Python.
+- **Áreas**, no alto da tela, mostram só as vagas de uma área. Vaga de duas áreas conta nas duas.
+- **Palavras que o programa não conhece** são nomes frequentes que podem faltar no `termos.json`. É só uma sugestão, e algumas não têm nada a ver. Um termo novo que não está no currículo baixa a aderência das vagas.
+
+Para os números fazerem sentido:
+
+- As vagas ignoradas também contam, porque mostram o que o mercado pede. Ficam de fora as repetidas, as de área recusada e as de idioma não aceito.
+- Uma vaga conta mesmo que cite o termo só na apresentação da empresa, e uma palavra comum pode ser confundida com um termo ("go", em inglês). Na dúvida, abra as vagas.
+- Com menos de 30 vagas, a tela avisa que é só um começo e não mostra porcentagem nem palavras desconhecidas.
+- Mudou o currículo ou o `termos.json`? A lista muda na hora.
+- As palavras desconhecidas funcionam melhor em tecnologia, onde os nomes têm maiúscula. Em áreas como RH, quase não aparecem.
+
 ### Preencher vagas da InHire
 
 A InHire é um site que muitas empresas usam para receber candidaturas. Ele não pede login, mas usa uma verificação contra robôs. Por isso o robô só preenche: quem envia é você.
@@ -319,7 +336,7 @@ Python 3.13, Playwright (Firefox), Pydantic, SQLite, Jinja2, openpyxl e pytest. 
 | `src/job_applier/onboarding/` | Entrevista e importação do perfil |
 | `src/job_applier/web/` | Painel no navegador |
 | `src/job_applier/storage/` | Banco SQLite e planilha |
-| `src/job_applier/reporting/` | Resumo do dia e estatísticas |
+| `src/job_applier/reporting/` | Resumo do dia, estatísticas e o que estudar |
 | `src/job_applier/regression/` | Comparação dos currículos e respostas antes e depois de uma refatoração |
 | `tests/` | Testes, na mesma estrutura de `src/` |
 

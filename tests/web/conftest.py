@@ -14,6 +14,7 @@ from job_applier.resume.saved_resumes import SavedResumes
 from job_applier.storage.company_response_repository import SqliteCompanyResponseRepository
 from job_applier.storage.company_responses import CompanyResponses
 from job_applier.reporting.statistics import StatisticsBuilder
+from job_applier.reporting.study_guide import StudyGuideBuilder
 from job_applier.storage.job_discovery_repository import SqliteJobDiscoveryRepository
 from job_applier.storage.job_marker import JobMarker
 from job_applier.storage.job_marking_repository import SqliteJobMarkingRepository
@@ -156,6 +157,7 @@ def make_app(answers_path, example_base_data, runner, onboarding, letters, appli
             JobMarker(SqliteJobMarkingRepository(database), applications, report, is_busy=lambda: busy, now=now),
             CompanyResponses(SqliteCompanyResponseRepository(database), applications, report, now=now),
             StatisticsBuilder(applications, SqliteJobDiscoveryRepository(database)),
+            StudyGuideBuilder(applications, loader),
             today=lambda: TODAY,
         )
 

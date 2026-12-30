@@ -23,7 +23,7 @@ class FitScorer:
 
     def __init__(self, resume: Resume, glossary: Glossary) -> None:
         self._names = {term.id: term.name for term in glossary.terms}
-        self._candidate_terms = resume.skill_terms() | (resume.bullet_tags() & glossary.term_ids())
+        self._candidate_terms = resume.known_terms(glossary)
 
     def score(self, analysis: JobAnalysis) -> FitScore:
         ranked = sorted(analysis.term_weights, key=lambda term_id: (-analysis.weight_of(term_id), term_id))

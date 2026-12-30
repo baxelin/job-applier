@@ -26,3 +26,7 @@ class KeywordExtractor:
     def extract(self, text: str) -> Counter[str]:
         matches = self._pattern.finditer(TextNormalizer.normalize(text))
         return Counter(self._term_by_name[match.group(0)] for match in matches)
+
+    def find_spans(self, text: str) -> list[tuple[int, int]]:
+        """Onde cada termo aparece no texto, como (início, fim)."""
+        return [match.span() for match in self._pattern.finditer(TextNormalizer.normalize_aligned(text))]

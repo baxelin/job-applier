@@ -4,6 +4,7 @@ from typing import Annotated, Self
 from pydantic import Field, HttpUrl, StringConstraints, model_validator
 
 from job_applier.models.base import LocalizedText, NonEmptyText, Slug, StrictModel, TaggedModel
+from job_applier.models.glossary import Glossary
 from job_applier.models.uniqueness import UniquenessChecker
 
 YearMonth = Annotated[str, StringConstraints(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")]
@@ -106,3 +107,7 @@ class Resume(StrictModel):
     def bullet_tags(self) -> set[str]:
         sections = (*self.experiences, *self.projects)
         return {tag for section in sections for bullet in section.bullets for tag in bullet.tags}
+
+    def known_terms(self, glossary: Glossary) -> set[str]:
+        """Os termos do glossário que o currículo comprova: as skills e as tags técnicas dos bullets."""
+        return self.skill_terms() | (self.bullet_tags() & glossary.term_ids())

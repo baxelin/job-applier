@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}O que estudar · job-applier{% endblock %}
+{% macro count_cell(item, url) %}<td><a href="{{ url }}">{{ item.jobs }}</a>{% set share = guide.percentage(item) %}{% if share is not none %} ({{ share }}%){% endif %}</td>{% endmacro %}
+{% macro term_table(terms) %}
+<div class="scroll"><table>
+  <thead><tr><th>Termo</th><th>Vagas que pedem</th><th>Perto do que você já sabe</th></tr></thead>
+  <tbody>{% for term in terms %}<tr><th scope="row">{{ term.name }}</th>{{ count_cell(term, term_url(term)) }}<td>{{ term.close_to | join(", ") or "–" }}</td></tr>
+  {% endfor %}</tbody>
+</table></div>
+{% endmacro %}
+{% macro term_card(title, terms) %}
+<section class="card">
+  <h2>{{ title }}</h2>
+  {% if terms %}
+  {{ term_table(terms[:first_rows]) }}
+  {% if terms | length > first_rows %}<details><summary>Ver os outros {{ terms | length - first_rows }}</summary>{{ term_table(terms[first_rows:]) }}</details>{% endif %}
+  {% else %}<p>Nenhum termo aparece em vagas suficientes.</p>{% endif %}
+</section>
+{% endmacro %}
+{% block content %}
+<h1>O que estudar</h1>
+{% if guide is none %}
+<p class="flash alert">Para comparar as vagas com o seu currículo, o robô precisa de um perfil válido. Veja o que falta em <a href="/perfil">Perfil</a>.</p>
+{% elif guide.is_empty %}
+<p class="hint">Ainda não há vagas para contar. Comece por <a href="/executar">Rodar</a>.</p>
+{% else %}
+<p>O que as vagas mais pedem e não está no seu currículo, em <strong>{{ guide.total }}</strong> {{ "vaga" if guide.total == 1 else "vagas" }}.</p>
+{% if guide.areas | length > 1 %}
+<p class="links">
+  {% if guide.area %}<a href="{{ area_url("") }}">Todas as áreas</a>{% else %}<strong>Todas as áreas</strong>{% endif %}
+  {% for area in guide.areas %}{% if area.id == guide.area %}<strong>{{ area_name(area.id) }}: {{ area.jobs }}</strong>{% else %}<a href="{{ area_url(area.id) }}">{{ area_name(area.id) }}: {{ area.jobs }}</a>{% endif %}
+  {% endfor %}
+</p>
+{% endif %}
+{% if guide.has_few_jobs %}
+<p class="flash alert">Há poucas vagas: isto é só um começo, e a ordem ainda pode mudar bastante. A porcentagem aparece a partir de {{ guide.RELIABLE_JOBS }} vagas.</p>
+{% endif %}
+
+{{ term_card("Conhecimentos", guide.knowledge) }}
+{{ term_card("Ferramentas e práticas", guide.tools) }}
+
+{% if guide.unknown_words %}
+<section class="card">
+  <h2>Palavras que o programa não conhece</h2>
+  <p class="hint">Aparecem perto de termos conhecidos e podem faltar no glossário. É só uma sugestão, e algumas não têm nada a ver. Nada é acrescentado sozinho: um termo novo que não está no seu currículo baixa a aderência das vagas.</p>
+  <details><summary>Ver as {{ guide.unknown_words | length }} palavras</summary>
+  <div class="scroll"><table>
+    <thead><tr><th>Palavra</th><th>Vagas que citam</th></tr></thead>
+    <tbody>{% for word in guide.unknown_words %}<tr><th scope="row">{{ word.name }}</th>{{ count_cell(word, word_url(word)) }}</tr>
+    {% endfor %}</tbody>
+  </table></div></details>
+</section>
+{% endif %}
+
+<ul class="hint">
+  <li>As vagas ignoradas também contam, porque mostram o que o mercado pede. Ficam de fora as repetidas, as de área recusada e as de idioma não aceito.</li>
+  <li>Conta qualquer vaga que cite o termo, mesmo na apresentação da empresa. Clique no número para ver as vagas.</li>
+  <li>{% if guide.has_few_jobs %}Só aparecem termos citados em {{ guide.MINIMUM_WITH_FEW_JOBS }} vagas ou mais.{% else %}Só aparecem termos citados em {{ guide.MINIMUM_JOBS }} vagas ou mais.{% endif %}</li>
+  <li>Vaga de duas áreas conta nas duas.</li>
+</ul>
+{% endif %}
+{% endblock %}
