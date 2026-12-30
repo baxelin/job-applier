@@ -13,20 +13,24 @@ from job_applier.models.form_field import FieldKind
 from job_applier.onboarding.onboarding import Onboarding
 from job_applier.onboarding.resume_builder import ProfileError
 from job_applier.reporting.daily_summary import DailySummaryBuilder
+from job_applier.resume.saved_resumes import SavedResumes
+from job_applier.storage.application_repository import ApplicationRepository
 from job_applier.storage.database_backups import DatabaseUpdateError
 from job_applier.storage.saved_job_search import SavedJobSearch
 from job_applier.web.answer_book_editor import AnswerBookEditError, AnswerBookEditor
 from job_applier.web.command_runner import CommandRunner, RunnerError
 from job_applier.web.cover_letter_pages import CoverLetterPages
 from job_applier.web.http import Request, Response
+from job_applier.web.job_pages import JobPages
 from job_applier.web.router import Router
+from job_applier.web.web_link import WebLink
 
 logger = logging.getLogger(__name__)
 
 
 class WebApp:
     """Interface no navegador: painel do dia, perfil (onboarding), botões para rodar os comandos,
-    perguntas que travam vagas e cartas de apresentação."""
+    vagas, perguntas que travam vagas e cartas de apresentação."""
 
     TEMPLATES_DIR = Path(__file__).parent / "templates"
     OPTION_TRANSLATIONS = {"Yes": "Sim", "No": "Não"}
@@ -41,6 +45,8 @@ class WebApp:
         data_folder: Path,
         cover_letters: CoverLetters,
         saved_jobs: SavedJobSearch,
+        applications: ApplicationRepository,
+        saved_resumes: SavedResumes,
         today: Callable[[], date] = date.today,
     ) -> None:
         self._data_folder = data_folder
@@ -54,6 +60,7 @@ class WebApp:
             loader=FileSystemLoader(self.TEMPLATES_DIR), autoescape=select_autoescape(["html"])
         )
         self._templates.filters["option_label"] = self._option_label
+        self._templates.filters["web_link"] = WebLink.safe
         self._router = Router()
         self._router.get("/", self._dashboard)
         self._router.get("/perguntas", self._questions)
@@ -66,6 +73,7 @@ class WebApp:
         self._router.get("/executar/andamento", self._command_progress)
         self._router.get("/estilo.css", self._stylesheet)
         CoverLetterPages(cover_letters, saved_jobs, self._page_with_menu).register(self._router)
+        JobPages(applications, saved_resumes, base_data_loader, self._page_with_menu).register(self._router)
 
     def __call__(self, request: Request) -> Response:
         try:

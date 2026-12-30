@@ -1,0 +1,71 @@
+from collections.abc import Callable
+from pathlib import PurePosixPath
+
+from job_applier.config.base_data_loader import BaseDataLoader
+from job_applier.config.json_model_loader import DataFileError
+from job_applier.models.application_labels import ApplicationLabels
+from job_applier.models.base import Locale
+from job_applier.models.job_application import ApplicationStatus, JobApplication
+from job_applier.resume.resume_file_namer import ResumeFileNamer
+from job_applier.resume.resume_upload_file import MissingResumeError
+from job_applier.resume.saved_resumes import SavedResumes
+from job_applier.storage.application_repository import ApplicationRepository
+from job_applier.web.http import Request, Response
+from job_applier.web.job_list import JobFilter, JobList
+from job_applier.web.router import Router
+
+
+class JobPages:
+    """Telas das vagas: a lista com filtros e o PDF do CV. Só leem o banco; nada aqui muda uma vaga."""
+
+    def __init__(
+        self,
+        applications: ApplicationRepository,
+        resumes: SavedResumes,
+        base_data_loader: BaseDataLoader,
+        render: Callable[..., Response],
+    ) -> None:
+        self._applications = applications
+        self._resumes = resumes
+        self._base_data_loader = base_data_loader
+        self._render = render
+        self._namer = ResumeFileNamer()
+
+    def register(self, router: Router) -> None:
+        router.get("/vagas", self._list)
+        router.get("/vagas/cv", self._resume)
+
+    def _list(self, request: Request) -> Response:
+        return self._render(
+            "vagas.html",
+            list=JobList(self._applications.list_all(), JobFilter.from_query(request.query)),
+            situation_of=ApplicationLabels.situation_of,
+            note_of=self._note_of,
+            has_resume=self._resumes.has,
+        )
+
+    def _resume(self, request: Request) -> Response:
+        job_id = request.query.get("id", "")
+        job = next((job for job in self._applications.list_all() if str(job.id) == job_id), None)
+        if job is None:
+            return self._render("vaga_erro.html", status=404, problem="Vaga não encontrada.")
+        try:
+            content = self._resumes.read(job)
+        except MissingResumeError:
+            return self._render(
+                "vaga_erro.html", status=404, job=job, problem="O PDF do CV desta vaga não está mais na pasta data/cvs."
+            )
+        return Response.pdf(content, self._file_name(job), inline="ver" in request.query)
+
+    def _file_name(self, job: JobApplication) -> str:
+        """O nome neutro que a empresa deve ver; sem um perfil válido, o nome do histórico."""
+        try:
+            return self._namer.upload_name(self._base_data_loader.load().resume.contact, Locale(job.locale))
+        except (DataFileError, ValueError):
+            return f"{self._namer.slug(PurePosixPath(job.resume_path).stem)}.pdf"
+
+    @staticmethod
+    def _note_of(job: JobApplication) -> str | None:
+        if job.notes or job.status is not ApplicationStatus.SKIPPED:
+            return job.notes
+        return "Área recusada." if job.is_unwanted_role else "Motivo não registrado."

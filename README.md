@@ -135,7 +135,17 @@ Abra o `job-applier.exe`, vá em **Rodar** e escolha o que fazer. A janela do Fi
 Depois de cada rodada, veja o que ficou para você:
 
 - **Perguntas pendentes:** responda uma vez e a resposta vale para as próximas vagas. Depois, use o botão de tentar de novo. Quando o campo só puder ser preenchido no LinkedIn, a tela avisa.
-- **Vagas no site da empresa:** abra a planilha `candidaturas.xlsx`, filtre pelo status `Pendente – aplicar manualmente` e use as colunas **Link para aplicar** e **CV**.
+- **Vagas no site da empresa:** no **Painel**, clique em **abrir a lista**. Cada vaga traz o link do site e o currículo para baixar, já com o nome certo para enviar.
+
+### Ver as suas vagas
+
+Abra **Vagas** no painel. A lista mostra a situação de cada vaga, a aderência ao seu perfil, a observação do robô, os links, o currículo e um botão para escrever uma carta.
+
+- Ela começa sem as vagas ignoradas. Para vê-las, com o motivo, escolha **Ignorada** em **Situação**.
+- Dá para procurar por empresa ou cargo, filtrar por onde se candidatar e ordenar pela maior aderência.
+- **Ver CV** abre o PDF no navegador, e **Baixar CV** salva com o nome que a empresa vai ver. Se você apagou ou moveu o PDF, a tela avisa.
+
+A tela só mostra as vagas: ainda não dá para mudar a situação de uma por ali. A planilha `candidaturas.xlsx` continua sendo criada, com as mesmas informações e algumas a mais.
 
 ### Preencher vagas da InHire
 
@@ -237,7 +247,7 @@ Edite `config\config.json` com o Bloco de Notas. As mudanças valem na próxima 
 | "Não consegui salvar a cópia de segurança do banco de vagas" | O programa não atualizou nada, e os seus dados continuam como estavam. Libere espaço no disco, confira se a pasta que aparece na mensagem não está bloqueada e clique em **Tentar de novo** |
 | "Não consegui atualizar o banco de vagas" | Também nada mudou. Feche as outras janelas do programa e tente de novo. Se continuar, abra uma issue com o texto da mensagem |
 | A InHire recusa o envio ou insiste na verificação | Feche a janela e candidate-se pelo seu navegador, com o link que aparece no painel |
-| Uma vaga ficou com `Erro` | Veja a coluna **Observação** e confira no LinkedIn se a candidatura foi enviada |
+| Uma vaga ficou com `Erro` | Em **Vagas**, escolha a situação **Erro**, leia a observação e confira no LinkedIn se a candidatura foi enviada |
 
 Não achou o seu problema? [Abra uma issue](https://github.com/baxelin/job-applier/issues) contando o que aconteceu. Não envie as pastas `personal`, `profile` nem `data`: elas têm dados pessoais.
 

@@ -6,7 +6,7 @@ from pydantic import Field
 from job_applier.models.base import NonEmptyText, StrictModel
 from job_applier.models.form_field import FieldKind
 from job_applier.models.job_posting import ApplyType
-from job_applier.models.recruiting_platform import RecruitingPlatformCatalog
+from job_applier.models.recruiting_platform import RecruitingPlatform, RecruitingPlatformCatalog
 
 
 class ApplicationStatus(StrEnum):
@@ -57,6 +57,22 @@ class JobApplication(StrictModel):
     def needs_apply_check(self) -> bool:
         """O botão de candidatura não foi reconhecido: a pessoa confere no LinkedIn como se candidatar."""
         return self.status is ApplicationStatus.MANUAL_APPLICATION_PENDING and self.apply_type == ApplyType.UNKNOWN
+
+    @property
+    def is_ready_to_send(self) -> bool:
+        """Candidatura simplificada com CV que o próximo "aplicar" envia, sem contar as pendentes de pergunta."""
+        return (
+            self.apply_type == ApplyType.EASY_APPLY
+            and self.resume_path is not None
+            and self.status in (ApplicationStatus.CV_GENERATED, ApplicationStatus.REHEARSED)
+        )
+
+    @property
+    def platform(self) -> RecruitingPlatform | None:
+        """Onde a candidatura é feita; None quando não se sabe."""
+        if self.apply_type == ApplyType.EASY_APPLY:
+            return RecruitingPlatformCatalog.LINKEDIN
+        return RecruitingPlatformCatalog.of(self.external_apply_url)
 
     @property
     def is_on_inhire(self) -> bool:

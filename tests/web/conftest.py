@@ -9,12 +9,13 @@ from job_applier.models.form_field import FieldKind
 from job_applier.models.job_application import JobApplication, UnknownQuestion
 from job_applier.reporting.daily_summary import DailySummary
 from job_applier.onboarding.resume_builder import ProfileError
+from job_applier.resume.saved_resumes import SavedResumes
 from job_applier.storage.saved_job_search import SavedJobSearch
 from job_applier.web.answer_book_editor import AnswerBookEditor
 from job_applier.web.command_runner import RunnerError, RunProgress
 from job_applier.web.web_app import WebApp
 from tests.cover_letter.conftest import exporter, letters, make_letters  # noqa: F401 (fixtures)
-from tests.storage.conftest import applications, database  # noqa: F401 (fixtures)
+from tests.storage.conftest import applications, database, questions  # noqa: F401 (fixtures)
 
 TODAY = date(2026, 12, 15)
 
@@ -33,7 +34,10 @@ class FakeSummaryBuilder:
     def __init__(
         self, questions: tuple[UnknownQuestion, ...] = (), unconfirmed: tuple[JobApplication, ...] = (),
         to_check: tuple[JobApplication, ...] = (), inhire_pending: int = 0,
+        manual_pending: int = 0, failed: tuple[JobApplication, ...] = (),
     ) -> None:
+        self._manual_pending = manual_pending
+        self._failed = failed
         self._to_check = to_check
         self._inhire_pending = inhire_pending
         self._questions = questions
@@ -41,9 +45,9 @@ class FakeSummaryBuilder:
 
     def build(self, day: date) -> DailySummary:
         return DailySummary(
-            day=day, sent=(), seen=5, skipped=2, ready_to_send=1, manual_pending=0, inhire_pending=self._inhire_pending,
+            day=day, sent=(), seen=5, skipped=2, ready_to_send=1, manual_pending=self._manual_pending, inhire_pending=self._inhire_pending,
             inhire_question_pending=0, to_check=self._to_check, question_pending=len(self._questions),
-            unconfirmed=self._unconfirmed, failed=(), open_questions=self._questions,
+            unconfirmed=self._unconfirmed, failed=self._failed, open_questions=self._questions,
         )
 
 
@@ -117,17 +121,19 @@ def answers_path(tmp_path, answer_book_data):
 
 
 @pytest.fixture
-def make_app(answers_path, example_base_data, runner, onboarding, letters, applications):  # noqa: F811
+def make_app(answers_path, example_base_data, runner, onboarding, letters, applications, tmp_path):  # noqa: F811
     default_letters = letters
 
     def make(
         questions=(), base_data=example_base_data, unconfirmed=(), to_check=(), letters=default_letters,
-        inhire_pending=0
+        inhire_pending=0, manual_pending=0, failed=(),
     ) -> WebApp:
         loader = FakeBaseDataLoader(base_data)
         return WebApp(
-            loader, FakeSummaryBuilder(questions, unconfirmed, to_check, inhire_pending), AnswerBookEditor(answers_path, loader), runner, onboarding,
-            Path("D:/dados/jhenyfer"), letters, SavedJobSearch(applications), today=lambda: TODAY,
+            loader,
+            FakeSummaryBuilder(questions, unconfirmed, to_check, inhire_pending, manual_pending, failed),
+            AnswerBookEditor(answers_path, loader), runner, onboarding, Path("D:/dados/jhenyfer"), letters,
+            SavedJobSearch(applications), applications, SavedResumes(tmp_path), today=lambda: TODAY,
         )
 
     return make

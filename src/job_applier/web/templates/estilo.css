@@ -42,3 +42,10 @@ button.option:hover { color: #fff; background: var(--accent); filter: none; }
 .fields label { display: block; margin: 0.7rem 0; }
 .fields h2:not(:first-child) { margin-top: 1.4rem; }
 .buttons { display: flex; gap: 0.8rem; }
+
+.filters { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
+.filters .buttons { grid-column: 1 / -1; align-items: center; }
+.job { overflow-wrap: anywhere; }
+.job p { margin: 0 0 0.4rem; }
+.note { white-space: pre-wrap; }
+.links { display: flex; flex-wrap: wrap; gap: 0.3rem 1.2rem; }

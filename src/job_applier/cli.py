@@ -42,6 +42,7 @@ from job_applier.reporting.daily_summary import DailySummaryBuilder
 from job_applier.resume.resume_archive import ResumeArchive
 from job_applier.resume.resume_generator import ResumeGenerator
 from job_applier.resume.resume_upload_file import ResumeUploadFileLoader
+from job_applier.resume.saved_resumes import SavedResumes
 from job_applier.run_activity import BrowserInUseError, BrowserUse, RunActivity
 from job_applier.runtime_environment import RuntimeEnvironment
 from job_applier.storage.application_repository import SqliteApplicationRepository
@@ -244,6 +245,7 @@ class CommandLine:
         )
         answers = AnswerBookEditor(self._paths().answer_book, self._base_data_loader())
         onboarding = Onboarding(self._paths().glossary, ProfileImporter(self._paths()))
+        applications = SqliteApplicationRepository(self._database)
         app = WebApp(
             self._base_data_loader(),
             self._summary_builder(),
@@ -252,7 +254,9 @@ class CommandLine:
             onboarding,
             self._project_root,
             self._cover_letters(),
-            SavedJobSearch(SqliteApplicationRepository(self._database)),
+            SavedJobSearch(applications),
+            applications,
+            SavedResumes(self._project_root),
         )
         return WebCommand(
             lambda: LocalWebServer.on_available_port(app, port),

@@ -7,15 +7,13 @@ from openpyxl.cell import Cell
 from openpyxl.styles import Font, PatternFill
 from openpyxl.worksheet.worksheet import Worksheet
 
+from job_applier.models.application_labels import ApplicationLabels
 from job_applier.models.job_application import (
-    ApplicationStatus,
     JobApplication,
     ScanRun,
     ScanStatus,
     UnknownQuestion,
 )
-from job_applier.models.job_posting import ApplyType
-from job_applier.models.recruiting_platform import RecruitingPlatform, RecruitingPlatformCatalog
 
 
 class SpreadsheetLockedError(Exception):
@@ -38,22 +36,6 @@ class ExcelReportWriter:
     _QUESTION_COLUMNS = {"Pergunta": 70, "Ocorrências": 12, "Última vaga": 50, "Primeira vez": 17, "Última vez": 17}
     _RUN_COLUMNS = {"Início": 17, "Fim": 17, "Situação": 14, "Motivo": 70, "Vagas vistas": 13, "Vagas registradas": 17}
 
-    _STATUS_LABELS = {
-        ApplicationStatus.CV_GENERATED: "CV gerado",
-        ApplicationStatus.MANUAL_APPLICATION_PENDING: "Pendente – aplicar manualmente",
-        ApplicationStatus.UNKNOWN_QUESTION_PENDING: "Pendente – pergunta sem resposta",
-        ApplicationStatus.REHEARSED: "Ensaio OK",
-        ApplicationStatus.SUBMISSION_STARTED: "Envio sem confirmação – conferir",
-        ApplicationStatus.APPLIED: "Candidatura enviada",
-        ApplicationStatus.SKIPPED: "Ignorada",
-        ApplicationStatus.FAILED: "Erro",
-    }
-    _APPLY_TYPE_LABELS = {
-        ApplyType.EASY_APPLY: "Candidatura simplificada",
-        ApplyType.EXTERNAL: "Site da empresa",
-        ApplyType.CLOSED: "Encerrada",
-        ApplyType.UNKNOWN: "Desconhecida",
-    }
     _RUN_STATUS_LABELS = {
         ScanStatus.RUNNING: "Em andamento",
         ScanStatus.COMPLETED: "Concluída",
@@ -107,7 +89,7 @@ class ExcelReportWriter:
 
     def _append_application(self, sheet: Worksheet, application: JobApplication) -> None:
         resume_file = self._project_root / application.resume_path if application.resume_path else None
-        platform = self._platform_of(application)
+        platform = application.platform
         cells = self._append(
             sheet,
             self._APPLICATION_COLUMNS,
@@ -116,9 +98,9 @@ class ExcelReportWriter:
                 "Empresa": application.company,
                 "Vaga": application.title,
                 "Local": application.location,
-                "Status": self._STATUS_LABELS[application.status],
+                "Status": ApplicationLabels.STATUS[application.status],
                 "Aderência": application.fit_percentage / 100,
-                "Candidatura": self._APPLY_TYPE_LABELS.get(application.apply_type),
+                "Candidatura": ApplicationLabels.APPLY_TYPE.get(application.apply_type),
                 "Link para aplicar": "Abrir" if application.external_apply_url else None,
                 "Plataforma": platform.name if platform else None,
                 "Candidatos": application.applicants,
@@ -185,12 +167,6 @@ class ExcelReportWriter:
     def _link(self, cell: Cell, target: str) -> None:
         cell.hyperlink = target
         cell.font = self._LINK_FONT
-
-    @staticmethod
-    def _platform_of(application: JobApplication) -> RecruitingPlatform | None:
-        if application.apply_type == ApplyType.EASY_APPLY:
-            return RecruitingPlatformCatalog.LINKEDIN
-        return RecruitingPlatformCatalog.of(application.external_apply_url)
 
     def _highlight_platform(self, cell: Cell) -> None:
         cell.fill = self._PREFERRED_PLATFORM_FILL

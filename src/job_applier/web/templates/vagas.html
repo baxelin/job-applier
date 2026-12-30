@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Vagas · job-applier{% endblock %}
+{% macro options(items, chosen) %}{% for item in items %}<option value="{{ item.value }}"{% if item.value == chosen %} selected{% endif %}>{{ item.label }}</option>{% endfor %}{% endmacro %}
+{% block content %}
+<h1>Vagas</h1>
+{% if list.is_empty %}
+<p class="hint">O robô ainda não viu nenhuma vaga. Comece por <a href="/executar">Rodar</a>.</p>
+{% else %}
+<form class="card fields filters" method="get" action="/vagas">
+  <label>Empresa ou cargo <input type="text" name="busca" value="{{ list.chosen.text }}"></label>
+  <label>Situação <select name="situacao">{{ options(list.situations, list.chosen.situation) }}</select></label>
+  <label>Onde se candidatar <select name="onde">{{ options(list.platforms, list.chosen.platform) }}</select></label>
+  <label>Ordem
+    <select name="ordem">
+      <option value="">Mais recentes</option>
+      <option value="aderencia"{% if list.chosen.order == "aderencia" %} selected{% endif %}>Maior aderência</option>
+    </select></label>
+  <div class="buttons"><button type="submit">Filtrar</button> <a class="button option" href="/vagas">Limpar</a></div>
+</form>
+
+<p class="meta">{{ list.total }} {{ "vaga" if list.total == 1 else "vagas" }}</p>
+
+{% for job in list.jobs %}
+{% set job_page = job.url | web_link %}
+{% set company_page = job.external_apply_url | web_link %}
+{% set note = note_of(job) %}
+<div class="card job">
+  <h2>{{ job.company }}: {{ job.title }}</h2>
+  <p><strong>{{ situation_of(job) }}</strong>{% if job.applied_at %} · enviada em {{ job.applied_at.strftime("%d/%m/%Y") }}{% endif %}</p>
+  <p class="meta">{% if job.location %}{{ job.location }} · {% endif %}{{ job.fit_percentage }}% de aderência{% if job.platform %} · {{ job.platform.name }}{% endif %} · vista em {{ job.created_at.strftime("%d/%m/%Y") }}</p>
+  {% if note %}<p class="note">{{ note }}</p>{% endif %}
+  <p class="links">
+    {% if job_page %}<a href="{{ job_page }}" target="_blank" rel="noopener noreferrer">Abrir a vaga</a>{% endif %}
+    {% if company_page %}<a href="{{ company_page }}" target="_blank" rel="noopener noreferrer">Site da empresa</a>{% endif %}
+    {% if has_resume(job) %}<a href="/vagas/cv?id={{ job.id }}&amp;ver=1" target="_blank">Ver CV</a>
+    <a href="/vagas/cv?id={{ job.id }}">Baixar CV</a>
+    {% elif job.resume_path %}<span class="hint">O PDF do CV não está mais na pasta</span>{% endif %}
+    <a href="/cartas/nova?vaga={{ job.id }}">Escrever carta</a>
+  </p>
+</div>
+{% else %}
+<p class="hint">Nenhuma vaga com esses filtros.</p>
+{% endfor %}
+
+{% if list.page_count > 1 %}
+<p class="links">
+  {% if list.previous_url %}<a href="{{ list.previous_url }}">Anterior</a>{% endif %}
+  <span>Página {{ list.page }} de {{ list.page_count }}</span>
+  {% if list.next_url %}<a href="{{ list.next_url }}">Próxima</a>{% endif %}
+</p>
+{% endif %}
+{% endif %}
+{% endblock %}

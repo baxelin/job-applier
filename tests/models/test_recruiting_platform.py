@@ -51,3 +51,7 @@ class TestRecruitingPlatformCatalog:
 
         assert platform.hosts("gupy.io") and platform.hosts("empresa.gupy.io")
         assert not platform.hosts("notgupy.io")
+
+
+def test_a_malformed_address_has_no_platform():
+    assert RecruitingPlatformCatalog.of("http://[") is None

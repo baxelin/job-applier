@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Vagas · job-applier{% endblock %}
+{% block content %}
+<h1>Vagas</h1>
+{% if job %}<h2>{{ job.company }}: {{ job.title }}</h2>{% endif %}
+<p class="flash alert">{{ problem }}</p>
+{% if job %}<p>Se você moveu o arquivo, coloque-o de volta com o mesmo nome. Nada mudou na vaga.</p>{% endif %}
+<p><a href="/vagas">Voltar para as vagas</a></p>
+{% endblock %}

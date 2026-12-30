@@ -65,8 +65,16 @@ class RecruitingPlatformCatalog:
 
     @classmethod
     def of(cls, url: str | None) -> RecruitingPlatform | None:
-        host = (urlsplit(url).hostname or "") if url else ""
+        host = cls._host_of(url)
         if not host:
             return None
         known = next((platform for platform in cls.KNOWN if platform.hosts(host)), None)
         return known or RecruitingPlatform(name=host.removeprefix(cls._WWW_PREFIX), domains=(host,))
+
+    @staticmethod
+    def _host_of(url: str | None) -> str:
+        """Vazio também para um endereço malformado, que veio da internet e não pode derrubar a planilha nem o painel."""
+        try:
+            return (urlsplit(url).hostname or "") if url else ""
+        except ValueError:
+            return ""

@@ -13,16 +13,15 @@ class SavedJobSearch:
 
     def find(self, text: str) -> list[JobApplication]:
         """As mais recentes que têm todas as palavras."""
-        words = TextNormalizer.normalize(text).split()
-        if not words:
+        if not text.strip():
             return []
-        found = [job for job in self._applications.list_all() if self._has_all(words, job)]
+        found = [job for job in self._applications.list_all() if self.matches(text, job)]
         return found[: self._MAX_RESULTS]
 
     def by_id(self, job_id: str) -> JobApplication | None:
         return next((job for job in self._applications.list_all() if str(job.id) == job_id), None)
 
     @staticmethod
-    def _has_all(words: list[str], job: JobApplication) -> bool:
+    def matches(text: str, job: JobApplication) -> bool:
         searched = TextNormalizer.normalize(f"{job.company} {job.title}")
-        return all(word in searched for word in words)
+        return all(word in searched for word in TextNormalizer.normalize(text).split())
