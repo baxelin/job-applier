@@ -47,6 +47,16 @@ class TestDashboard:
         assert "1 com envio sem confirmação" in page
         assert '<a href="https://www.linkedin.com/jobs/view/1/"' in page and "Petz: Dev Júnior" in page
 
+    def test_an_unconfirmed_inhire_submission_links_to_the_inhire_page(self, make_app):
+        job = application(external_apply_url="https://exemplo.inhire.app/vagas/1", apply_type="site_externo")
+
+        assert '<a href="https://exemplo.inhire.app/vagas/1"' in html(make_app(unconfirmed=(job,))(Request("GET", "/")))
+
+    def test_inhire_jobs_lead_to_the_run_page(self, make_app):
+        page = html(make_app(inhire_pending=2)(Request("GET", "/")))
+
+        assert '2 na InHire: <a href="/executar">' in page
+
     def test_links_to_the_jobs_without_a_known_apply_button(self, make_app):
         page = html(make_app(to_check=(application(company="Petz"),))(Request("GET", "/")))
 
@@ -209,7 +219,8 @@ class TestRunCommands:
         page = html(make_app()(Request("GET", "/executar")))
 
         assert "Buscar vagas e se candidatar" in page and "Entrar no LinkedIn" in page
-        assert page.count('name="max_jobs"') == 2
+        assert page.count('name="max_jobs"') == 4
+        assert page.count('value="1"') == 2 and "AGORA É COM VOCÊ" in page
         assert 'action="/executar/parar"' in page
 
     def test_starts_the_chosen_action(self, make_app, runner):

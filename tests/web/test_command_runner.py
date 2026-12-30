@@ -69,6 +69,15 @@ class TestRunnableAction:
         assert RunnableAction("c", "C", ("buscar",), limited=True).command_line(None) == ("buscar",)
 
 
+class TestInHireActions:
+    def test_opens_one_job_at_a_time_unless_the_person_asks_for_more(self):
+        actions = {action.id: action for action in CommandRunner.ACTIONS}
+
+        assert actions["inhire"].command_line(1) == ("inhire", "--max-vagas", "1")
+        assert actions["inhire-ensaio"].command_line(2) == ("inhire", "--ensaio", "--max-vagas", "2")
+        assert actions["inhire"].default_jobs == actions["inhire-ensaio"].default_jobs == 1
+
+
 class TestCommandRunner:
     def test_runs_the_chosen_action_and_keeps_the_output(self, tmp_path):
         launcher = ScriptLauncher(ECHO)

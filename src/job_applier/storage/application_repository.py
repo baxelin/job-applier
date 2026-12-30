@@ -53,6 +53,11 @@ class ApplicationRepository(ABC):
         confirmação nunca entram: repetir poderia mandar a mesma candidatura duas vezes."""
 
     @abstractmethod
+    def list_ready_for_inhire(self) -> list[JobApplication]:
+        """Vagas da InHire com CV que esperam pela pessoa: as novas e depois as pendentes de pergunta, por aderência.
+        Envio iniciado sem confirmação nunca entra."""
+
+    @abstractmethod
     def count_applied_on(self, day: date) -> int:
         """Quantas candidaturas foram enviadas no dia."""
 
@@ -184,6 +189,22 @@ class SqliteApplicationRepository(ApplicationRepository):
                 },
             ).fetchall()
         return [self._from_row(row) for row in rows]
+
+    def list_ready_for_inhire(self) -> list[JobApplication]:
+        with self._database.connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT * FROM job_applications
+                WHERE apply_type = :apply_type AND resume_path IS NOT NULL AND status IN (:new_status, :pending)
+                ORDER BY status = :new_status DESC, fit_percentage DESC, id
+                """,
+                {
+                    "apply_type": ApplyType.EXTERNAL.value,
+                    "new_status": ApplicationStatus.MANUAL_APPLICATION_PENDING.value,
+                    "pending": ApplicationStatus.UNKNOWN_QUESTION_PENDING.value,
+                },
+            ).fetchall()
+        return [application for application in map(self._from_row, rows) if application.is_on_inhire]
 
     def count_applied_on(self, day: date) -> int:
         with self._database.connect() as connection:

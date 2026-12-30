@@ -77,9 +77,17 @@ class ApplicationTracker:
     def record_unavailable(self, application: JobApplication, reason: str) -> None:
         self._update_status(application, ApplicationStatus.SKIPPED, reason)
 
-    def record_submission_started(self, application: JobApplication) -> None:
+    def record_submission_started(self, application: JobApplication, notes: str = _SUBMISSION_STARTED_NOTES) -> None:
         """Chamado antes do clique em enviar: se a execução parar a partir daqui, a vaga não volta para a fila."""
-        self._update_status(application, ApplicationStatus.SUBMISSION_STARTED, self._SUBMISSION_STARTED_NOTES)
+        self._update_status(application, ApplicationStatus.SUBMISSION_STARTED, notes)
+
+    def record_inhire_rehearsal(self, application: JobApplication, notes: str) -> None:
+        """O ensaio não muda quem envia: a vaga continua esperando pela pessoa."""
+        self._update_status(application, ApplicationStatus.MANUAL_APPLICATION_PENDING, notes)
+
+    def record_already_applied(self, application: JobApplication, notes: str) -> None:
+        """Candidatura feita em outro momento: sem data de envio, para não contar como enviada hoje."""
+        self._update_status(application, ApplicationStatus.APPLIED, notes)
 
     def record_submission_unconfirmed(self, application: JobApplication, reason: str) -> None:
         """Mantém a vaga fora das filas, agora com o motivo de não haver confirmação."""

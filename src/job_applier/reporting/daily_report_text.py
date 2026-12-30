@@ -20,7 +20,9 @@ class DailyReportText:
         items = [
             (summary.ready_to_send, 'prontas para enviar: rode "aplicar"'),
             (summary.manual_pending, 'para aplicar no site da empresa (planilha, coluna "Link para aplicar")'),
+            (summary.inhire_pending, 'na InHire: rode "inhire", o robô preenche e você anexa o CV e envia'),
             (summary.question_pending, 'pendentes de pergunta: depois de responder, rode "aplicar --repetir-pendentes"'),
+            (summary.inhire_question_pending, 'da InHire pendentes de pergunta: depois de responder, rode "inhire"'),
         ]
         waiting = [f"  - {count} {text}" for count, text in items if count]
         if summary.to_check:
@@ -31,10 +33,10 @@ class DailyReportText:
             waiting += [f"      {item.company}: {item.title} ({item.url})" for item in summary.to_check]
         if summary.unconfirmed:
             waiting.append(
-                f"  - {len(summary.unconfirmed)} com envio sem confirmação: conferir no LinkedIn se a candidatura "
+                f"  - {len(summary.unconfirmed)} com envio sem confirmação: conferir no site se a candidatura "
                 "foi enviada (o robô não repete)"
             )
-            waiting += [f"      {item.company}: {item.title} ({item.url})" for item in summary.unconfirmed]
+            waiting += [f"      {item.company}: {item.title} ({item.apply_page})" for item in summary.unconfirmed]
         if summary.failed:
             waiting.append(f"  - {len(summary.failed)} com erro: conferir no LinkedIn antes de tentar de novo")
         waiting += [f"      {item.company}: {item.title}" for item in summary.failed]

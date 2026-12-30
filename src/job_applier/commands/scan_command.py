@@ -7,8 +7,8 @@ from typing import Protocol
 from job_applier.commands.refresh_report_command import RefreshReportCommand
 from job_applier.config.base_data_loader import BaseDataLoader
 from job_applier.config.json_model_loader import DataFileError
+from job_applier.linkedin.browser_window import BrowserWindow
 from job_applier.linkedin.job_scanner import ScanResult
-from job_applier.linkedin.linkedin_browser import JobPageBrowser
 from job_applier.models.base_data import BaseData
 from job_applier.models.job_application import ScanRun, ScanStatus
 from job_applier.resume.pdf_exporter import PdfExportError
@@ -28,7 +28,7 @@ class BrowserRun(Protocol):
         ...
 
 
-class ScanCommand[BrowserT: JobPageBrowser]:
+class ScanCommand[BrowserT: BrowserWindow]:
     """Executa um trabalho no navegador (varredura, ensaio ou envio) e registra a execução com o motivo de término.
 
     A interrupção (Ctrl+C, botão Parar, docker stop) mantém a contagem do que já foi feito. Antes de começar, encerra

@@ -12,12 +12,16 @@ from job_applier.run_activity import BrowserInUseError
 
 @dataclass(frozen=True)
 class RunnableAction:
-    """Comando que a interface pode rodar, com o texto do botão. `limited` = aceita o número máximo de vagas."""
+    """Comando que a interface pode rodar, com o texto do botão.
+
+    `limited` = aceita o número máximo de vagas; `default_jobs` é o número que já vem no campo.
+    """
 
     id: str
     label: str
     arguments: tuple[str, ...]
     limited: bool = False
+    default_jobs: int = 20
 
     def command_line(self, max_jobs: int | None) -> tuple[str, ...]:
         if self.limited and max_jobs is not None:
@@ -111,6 +115,12 @@ class CommandRunner:
             "repetir-pendentes", "Tentar de novo as vagas que travaram em pergunta", ("aplicar", "--repetir-pendentes")
         ),
         RunnableAction("buscar", "Só buscar vagas (sem se candidatar)", ("buscar",), limited=True),
+        RunnableAction(
+            "inhire", "Preencher vagas da InHire (você confere e envia)", ("inhire",), limited=True, default_jobs=1
+        ),
+        RunnableAction(
+            "inhire-ensaio", "Ensaiar vagas da InHire (sem enviar)", ("inhire", "--ensaio"), limited=True, default_jobs=1
+        ),
         RunnableAction("login", "Entrar no LinkedIn", ("login",)),
     )
     MAX_LINES = 5000

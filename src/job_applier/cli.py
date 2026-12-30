@@ -21,6 +21,9 @@ from job_applier.cover_letter.cover_letter_store import CoverLetterStore
 from job_applier.cover_letter.cover_letters import CoverLetters
 from job_applier.cover_letter.letter_presentations import PresentationFile
 from job_applier.execution_log import ExecutionLog
+from job_applier.inhire.inhire_browser import InHireBrowser
+from job_applier.inhire.inhire_run import InHireAssistance, InHireRehearsal, InHireRun
+from job_applier.linkedin.browser_window import BrowserWindow
 from job_applier.linkedin.easy_apply_filler import EasyApplyFiller
 from job_applier.linkedin.easy_apply_rehearsal import EasyApplyRehearsal
 from job_applier.linkedin.easy_apply_run import EasyApplyRun
@@ -68,7 +71,7 @@ class CommandLine:
     """
 
     INTERRUPTED = 130
-    STOPPABLE_COMMANDS = frozenset({"login", "buscar", "ensaiar", "aplicar", "buscar-e-aplicar"})
+    STOPPABLE_COMMANDS = frozenset({"login", "buscar", "ensaiar", "aplicar", "buscar-e-aplicar", "inhire"})
 
     def __init__(self, project_root: Path | None = None) -> None:
         self._project_root = project_root or Path.cwd()
@@ -138,6 +141,8 @@ class CommandLine:
                 return self._then_report(self._submission_command(parsed.max_jobs, parsed.retry_pending).run())
             case "buscar-e-aplicar":
                 return self._then_report(self._search_and_apply_command(parsed.max_jobs).run())
+            case "inhire":
+                return self._then_report(self._inhire_command(parsed.max_jobs, parsed.rehearsal).run())
             case "regressao":
                 return self._regression_command().run(parsed.action, parsed.name)
             case "entrevista":
@@ -197,6 +202,15 @@ class CommandLine:
             help="Percorre as buscas e se candidata a cada vaga simplificada logo depois de gerar o CV.",
         )
         search_and_apply.add_argument("--max-vagas", dest="max_jobs", type=int, help="Para depois de abrir N vagas.")
+        inhire = commands.add_parser(
+            "inhire", help="Preenche vagas da InHire na janela do Firefox; você confere, anexa o CV e envia."
+        )
+        inhire.add_argument(
+            "--max-vagas", dest="max_jobs", type=int, default=1, help="Quantas vagas abrir (padrão: 1)."
+        )
+        inhire.add_argument(
+            "--ensaio", dest="rehearsal", action="store_true", help="Só preenche e guarda o print, sem janela e sem envio."
+        )
         regression = commands.add_parser(
             "regressao", help="Grava ou compara a foto dos CVs e respostas gerados com as vagas salvas em data/."
         )
@@ -352,19 +366,11 @@ class CommandLine:
     def _easy_apply_parts(
         self, base_data: BaseData, browser: LinkedInBrowser, tracker: ApplicationTracker, evidence_folder: str
     ) -> tuple:
-        answerer = FormAnswerer(
-            base_data.answer_book,
-            base_data.resume,
-            base_data.glossary,
-            location_policy=self._location_policy(base_data.settings),
-        )
         pacer = Pacer(base_data.settings)
         return (
             browser,
-            EasyApplyFiller(answerer, pacer),
-            ResumeUploadFileLoader(
-                self._project_root, base_data.resume.contact, self._resume_generator(base_data)
-            ),
+            EasyApplyFiller(self._form_answerer(base_data), pacer),
+            self._resume_files(base_data),
             tracker,
             SqliteApplicationRepository(self._database),
             pacer,
@@ -372,16 +378,56 @@ class CommandLine:
             base_data.settings.scan.max_consecutive_extraction_errors,
         )
 
+    def _inhire_command(self, max_jobs: int, rehearsal: bool) -> ScanCommand[InHireBrowser]:
+        """No ensaio o Firefox roda sem janela, para ninguém enviar sem querer."""
+        tracker = self._tracker()
+        kind = InHireRehearsal if rehearsal else InHireAssistance
+        in_docker = {"window": f"no Firefox que aparece em {LoginCommand.NOVNC_URL}"}
+        options = in_docker if RuntimeEnvironment().in_container() and not rehearsal else {}
+
+        def factory(base_data: BaseData, browser: InHireBrowser) -> InHireRun:
+            return kind(
+                browser=browser,
+                answerer=self._form_answerer(base_data),
+                contact=base_data.resume.contact,
+                resumes=self._resume_files(base_data),
+                tracker=tracker,
+                applications=SqliteApplicationRepository(self._database),
+                pacer=Pacer(base_data.settings),
+                evidence_dir=self._data_dir / ("ensaios" if rehearsal else "envios"),
+                max_consecutive_failures=base_data.settings.scan.max_consecutive_extraction_errors,
+                max_jobs=max_jobs,
+                **options,
+            )
+
+        return self._browser_command(
+            factory, tracker, lambda: InHireBrowser(self._data_dir / "debug", headless=rehearsal)
+        )
+
+    def _form_answerer(self, base_data: BaseData) -> FormAnswerer:
+        return FormAnswerer(
+            base_data.answer_book,
+            base_data.resume,
+            base_data.glossary,
+            location_policy=self._location_policy(base_data.settings),
+        )
+
+    def _resume_files(self, base_data: BaseData) -> ResumeUploadFileLoader:
+        return ResumeUploadFileLoader(self._project_root, base_data.resume.contact, self._resume_generator(base_data))
+
     @staticmethod
     def _location_policy(settings: AutomationSettings) -> LocationPolicy:
         return LocationPolicy(settings.filters.on_site_cities)
 
-    def _browser_command(
-        self, factory: Callable[[BaseData, LinkedInBrowser], BrowserRun], tracker: ApplicationTracker
-    ) -> ScanCommand[LinkedInBrowser]:
+    def _browser_command[BrowserT: BrowserWindow](
+        self,
+        factory: Callable[[BaseData, BrowserT], BrowserRun],
+        tracker: ApplicationTracker,
+        browser_factory: Callable[[], BrowserT] | None = None,
+    ) -> ScanCommand[BrowserT]:
         return ScanCommand(
             self._base_data_loader(),
-            self._browser,
+            browser_factory or self._browser,
             factory,
             SqliteScanRunRepository(self._database),
             tracker,

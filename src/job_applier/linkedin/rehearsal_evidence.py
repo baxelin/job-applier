@@ -18,7 +18,7 @@ class RehearsalEvidence:
         self._folder.mkdir(parents=True, exist_ok=True)
         self._write(
             f"Vaga: {application.company} - {application.title}\n"
-            f"Link: {application.url}\n"
+            f"Link: {application.apply_page}\n"
             f"CV do histórico: {application.resume_path}\n"
             f"Aderência: {application.fit_percentage}%\n"
         )
@@ -43,6 +43,9 @@ class RehearsalEvidence:
     def record_unknown(self, field: FormField) -> None:
         options = f" Opções: {', '.join(option.label for option in field.options)}." if field.options else ""
         self._write(f"{field.question}: SEM RESPOSTA ({field.kind}).{options}\n")
+
+    def record_left_to_person(self, field: FormField) -> None:
+        self._write(f"{field.question}: para você preencher\n")
 
     def record_resume(self, name: str) -> None:
         self._write(f"Currículo carregado: {name}\n")

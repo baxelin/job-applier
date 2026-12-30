@@ -8,12 +8,13 @@
 <section class="card" id="actions"{% if progress.running %} hidden{% endif %}>
   <h2>O que fazer agora</h2>
   <p class="hint">A janela do Firefox abre sozinha. Não mexa nela enquanto o robô trabalha.</p>
+  <p class="hint">Nas vagas da InHire, espere aparecer "AGORA É COM VOCÊ" no andamento: aí você completa, anexa o CV e envia.</p>
   {% for action in actions %}
   <form method="post" action="/executar" class="action">
     <input type="hidden" name="action" value="{{ action.id }}">
     <button type="submit">{{ action.label }}</button>
     {% if action.limited %}
-    <label>até <input type="number" name="max_jobs" min="1" max="1000" value="20"> vagas</label>
+    <label>até <input type="number" name="max_jobs" min="1" max="1000" value="{{ action.default_jobs }}"> vagas</label>
     {% endif %}
   </form>
   {% endfor %}

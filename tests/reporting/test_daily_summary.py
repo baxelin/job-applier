@@ -66,6 +66,18 @@ class TestDailySummaryBuilder:
         assert [item.company for item in summary.to_check] == ["Empresa 1"]
         assert (summary.manual_pending, summary.ready_to_send) == (1, 0)
 
+    def test_inhire_jobs_are_apart_because_the_robot_helps_with_them(self, builder, applications):
+        inhire = {"apply_type": "site_externo", "external_apply_url": "https://exemplo.inhire.app/vagas/1"}
+        save(applications, "1", status=ApplicationStatus.MANUAL_APPLICATION_PENDING, **inhire)
+        save(applications, "2", status=ApplicationStatus.UNKNOWN_QUESTION_PENDING, **inhire)
+        save(applications, "3", status=ApplicationStatus.MANUAL_APPLICATION_PENDING, apply_type="site_externo")
+
+        summary = builder.build(DAY)
+
+        assert (summary.inhire_pending, summary.manual_pending) == (1, 1)
+        assert (summary.inhire_question_pending, summary.question_pending) == (1, 0)
+        assert "1 na InHire" in DailyReportText().render(summary)
+
     def test_unconfirmed_submissions_wait_for_a_check_whatever_the_day(self, builder, applications):
         save(applications, "1", created_at=YESTERDAY, status=ApplicationStatus.SUBMISSION_STARTED)
 
@@ -118,7 +130,7 @@ class TestDailyReportText:
 
         text = DailyReportText().render(builder.build(DAY))
 
-        assert "1 com envio sem confirmação: conferir no LinkedIn" in text
+        assert "1 com envio sem confirmação: conferir no site" in text
         assert "Empresa 1: Dev Python (https://www.linkedin.com/jobs/view/1/)" in text
         assert "com erro" not in text
 

@@ -14,7 +14,8 @@ Programa que procura vagas no LinkedIn, monta um currículo em PDF para cada uma
 2. **Filtra** o que não interessa: cargos que você recusa, empresas bloqueadas, cidades fora do seu alcance, vagas repetidas.
 3. **Monta um currículo** para cada vaga, destacando a parte da sua experiência que combina com ela. Ele só usa o que você informou e não inventa nada.
 4. **Preenche e envia** a Candidatura Simplificada do LinkedIn. Se aparecer uma pergunta que ele não sabe responder, a vaga fica esperando você.
-5. **Anota tudo** numa planilha do Excel, inclusive as vagas em que a candidatura é feita no site da empresa, com o link e o currículo prontos.
+5. **Ajuda nas vagas da InHire:** preenche o formulário no site da empresa, e você anexa o currículo e envia.
+6. **Anota tudo** numa planilha do Excel, inclusive as vagas em que a candidatura é feita no site da empresa, com o link e o currículo prontos.
 
 > [!WARNING]
 > O LinkedIn não permite automação nos termos de uso e pode restringir a sua conta. Use por sua conta e risco, com poucas vagas por vez. Se o LinkedIn pedir uma verificação de segurança, o programa para e não tenta contorná-la.
@@ -127,12 +128,25 @@ Abra o `job-applier.exe`, vá em **Rodar** e escolha o que fazer. A janela do Fi
 | **Buscar vagas e se candidatar** | Procura vagas novas, cria o currículo e envia as candidaturas simplificadas |
 | **Tentar de novo as vagas que travaram em pergunta** | Envia **toda a fila, sem limite de vagas**: as que já têm currículo e ainda não foram enviadas (inclusive as da "Só buscar") e as que esperavam uma resposta sua |
 | **Só buscar vagas (sem se candidatar)** | Procura vagas e cria os currículos, sem enviar nada |
+| **Preencher vagas da InHire (você confere e envia)** | Abre as vagas da InHire e preenche o que sabe. [Você termina e envia](#preencher-vagas-da-inhire) |
+| **Ensaiar vagas da InHire (sem enviar)** | Faz o mesmo sem abrir a janela e guarda uma imagem em `data\ensaios`, para você ver como fica |
 | **Entrar no LinkedIn** | Refaz o login, quando a sessão expirar |
 
 Depois de cada rodada, veja o que ficou para você:
 
 - **Perguntas pendentes:** responda uma vez e a resposta vale para as próximas vagas. Depois, use o botão de tentar de novo. Quando o campo só puder ser preenchido no LinkedIn, a tela avisa.
 - **Vagas no site da empresa:** abra a planilha `candidaturas.xlsx`, filtre pelo status `Pendente – aplicar manualmente` e use as colunas **Link para aplicar** e **CV**.
+
+### Preencher vagas da InHire
+
+A InHire é um site que muitas empresas usam para receber candidaturas. Ele não pede login, mas usa uma verificação contra robôs. Por isso o robô só preenche: quem envia é você.
+
+1. Em **Rodar**, escolha quantas vagas abrir (comece com 1) e clique em **Preencher vagas da InHire**.
+2. Espere aparecer **AGORA É COM VOCÊ** no andamento. A lista mostra o que falta preencher, como CPF, país e cidade, e onde está o currículo daquela vaga.
+3. Na janela do Firefox, complete os campos, anexe o currículo, confira tudo e envie.
+4. Deixe a janela aberta até o site mostrar que a inscrição foi feita. O robô anota o envio e segue para a próxima vaga.
+
+Se você fechar a janela sem enviar, ou passar de 30 minutos, a vaga **sai da fila**: ela aparece no painel como envio sem confirmação, com o link, para você conferir ou terminar pelo seu navegador. Se a empresa fizer uma pergunta que o robô não sabe responder, ele não preenche nada: responda em **Perguntas pendentes** e clique no botão da InHire de novo.
 
 ### Fazer uma carta de apresentação
 
@@ -156,7 +170,7 @@ Tudo fica em **Documentos\job-applier**, no seu computador, fora da pasta do pro
 | `data\cartas\` | Cartas de apresentação: os PDFs, os textos e as versões editadas que você substituiu |
 | `data\job_applier.db` | O banco de vagas: tudo o que o programa já fez. A planilha é criada a partir dele |
 | `data\copias-do-banco\` | [Cópias de segurança do banco](#voltar-para-uma-cópia-do-banco), feitas antes de uma atualização |
-| `data\envios\` | Imagens de cada formulário enviado e o que foi respondido |
+| `data\envios\` | Imagens de cada formulário enviado, o que foi respondido e, nas vagas da InHire, o currículo para anexar |
 | `personal\` | O seu perfil, as suas respostas e os textos de apresentação das cartas |
 | `config\` | Buscas, filtros e termos |
 | `profile\` | A sessão do LinkedIn. **Não compartilhe esta pasta** |
@@ -185,7 +199,7 @@ Para desfazer, feche o programa e devolva o nome original ao arquivo do passo 3.
 
 | Status | Significado |
 | --- | --- |
-| `Candidatura enviada` | Enviada e confirmada pelo LinkedIn |
+| `Candidatura enviada` | Enviada e confirmada pelo LinkedIn ou pela InHire |
 | `CV gerado` | Currículo pronto, candidatura ainda não enviada |
 | `Pendente – pergunta sem resposta` | Falta você responder uma pergunta do formulário |
 | `Pendente – aplicar manualmente` | A candidatura é feita no site da empresa. Se a coluna **Candidatura** disser `Desconhecida`, o robô não reconheceu o botão: abra o **Link da vaga** e confira no LinkedIn |
@@ -222,6 +236,7 @@ Edite `config\config.json` com o Bloco de Notas. As mudanças valem na próxima 
 | O LinkedIn pede verificação de segurança | Pare por alguns dias. Depois, use **Entrar no LinkedIn**, resolva a verificação e volte com menos vagas |
 | "Não consegui salvar a cópia de segurança do banco de vagas" | O programa não atualizou nada, e os seus dados continuam como estavam. Libere espaço no disco, confira se a pasta que aparece na mensagem não está bloqueada e clique em **Tentar de novo** |
 | "Não consegui atualizar o banco de vagas" | Também nada mudou. Feche as outras janelas do programa e tente de novo. Se continuar, abra uma issue com o texto da mensagem |
+| A InHire recusa o envio ou insiste na verificação | Feche a janela e candidate-se pelo seu navegador, com o link que aparece no painel |
 | Uma vaga ficou com `Erro` | Veja a coluna **Observação** e confira no LinkedIn se a candidatura foi enviada |
 
 Não achou o seu problema? [Abra uma issue](https://github.com/baxelin/job-applier/issues) contando o que aconteceu. Não envie as pastas `personal`, `profile` nem `data`: elas têm dados pessoais.
@@ -237,6 +252,7 @@ Python 3.13, Playwright (Firefox), Pydantic, SQLite, Jinja2, openpyxl e pytest. 
 | Pasta | Responsabilidade |
 | --- | --- |
 | `src/job_applier/linkedin/` | Navegação, leitura das páginas, busca, ensaio e envio |
+| `src/job_applier/inhire/` | Vagas da InHire: leitura do formulário, preenchimento e espera do envio pela pessoa |
 | `src/job_applier/matching/` | Análise da vaga: termos, idioma, área, local e aderência |
 | `src/job_applier/resume/` | Montagem do currículo e geração do PDF |
 | `src/job_applier/cover_letter/` | Cartas de apresentação: texto, edição e PDF |
@@ -288,6 +304,7 @@ Prefixo no Docker: `docker compose run --rm --service-ports app python -m job_ap
 | `ensaiar [--max-vagas N] [--repetir-pendentes]` | Preenche os formulários e descarta antes de enviar (padrão: 20 vagas) |
 | `aplicar [--max-vagas N] [--repetir-pendentes]` | **Envia** as candidaturas da fila |
 | `buscar-e-aplicar [--max-vagas N]` | Busca e **envia** na mesma execução |
+| `inhire [--max-vagas N] [--ensaio]` | Preenche vagas da InHire e espera você enviar (padrão: 1 vaga). Com `--ensaio`, só preenche e guarda a imagem |
 | `cv data/vagas` | Gera currículos a partir de arquivos `.txt` |
 | `planilha` | Recria a planilha a partir do banco |
 | `relatorio [--data AAAA-MM-DD]` | Mostra o resumo do dia |
@@ -306,6 +323,7 @@ Para usar outra pasta de dados, com `personal/`, `config/`, `data/` e `profile/`
 
 - **Pergunta sem resposta segura:** a candidatura não é enviada e a vaga fica pendente.
 - **Envio sem confirmação do LinkedIn:** o envio é registrado antes do clique. Se a confirmação não aparecer, ou se o programa for fechado no meio, a vaga nunca é reenviada sozinha e aparece no painel e no resumo do dia para você conferir no LinkedIn.
+- **InHire:** o programa não tem código para anexar, aceitar termos nem enviar nesse site. O envio é registrado antes de a janela passar para a pessoa, e só a mensagem de sucesso do site o confirma.
 - **Captcha, verificação ou restrição:** a execução para na hora.
 - **Limite diário:** opcional, em `daily_submission_limit` no `config.json`. Sem ele, só o `--max-vagas` limita os envios.
 

@@ -32,15 +32,17 @@ def question(
 class FakeSummaryBuilder:
     def __init__(
         self, questions: tuple[UnknownQuestion, ...] = (), unconfirmed: tuple[JobApplication, ...] = (),
-        to_check: tuple[JobApplication, ...] = (),
+        to_check: tuple[JobApplication, ...] = (), inhire_pending: int = 0,
     ) -> None:
         self._to_check = to_check
+        self._inhire_pending = inhire_pending
         self._questions = questions
         self._unconfirmed = unconfirmed
 
     def build(self, day: date) -> DailySummary:
         return DailySummary(
-            day=day, sent=(), seen=5, skipped=2, ready_to_send=1, manual_pending=0, to_check=self._to_check, question_pending=len(self._questions),
+            day=day, sent=(), seen=5, skipped=2, ready_to_send=1, manual_pending=0, inhire_pending=self._inhire_pending,
+            inhire_question_pending=0, to_check=self._to_check, question_pending=len(self._questions),
             unconfirmed=self._unconfirmed, failed=(), open_questions=self._questions,
         )
 
@@ -119,11 +121,12 @@ def make_app(answers_path, example_base_data, runner, onboarding, letters, appli
     default_letters = letters
 
     def make(
-        questions=(), base_data=example_base_data, unconfirmed=(), to_check=(), letters=default_letters
+        questions=(), base_data=example_base_data, unconfirmed=(), to_check=(), letters=default_letters,
+        inhire_pending=0
     ) -> WebApp:
         loader = FakeBaseDataLoader(base_data)
         return WebApp(
-            loader, FakeSummaryBuilder(questions, unconfirmed, to_check), AnswerBookEditor(answers_path, loader), runner, onboarding,
+            loader, FakeSummaryBuilder(questions, unconfirmed, to_check, inhire_pending), AnswerBookEditor(answers_path, loader), runner, onboarding,
             Path("D:/dados/jhenyfer"), letters, SavedJobSearch(applications), today=lambda: TODAY,
         )
 

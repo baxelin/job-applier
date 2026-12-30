@@ -4,6 +4,7 @@ import shutil
 import pytest
 
 from job_applier.cli import CommandLine
+from job_applier.inhire.inhire_run import InHireAssistance, InHireRehearsal
 from job_applier.linkedin.easy_apply_rehearsal import EasyApplyRehearsal
 from job_applier.linkedin.easy_apply_submission import EasyApplySubmission
 from job_applier.linkedin.job_scanner import JobScanner
@@ -177,6 +178,17 @@ class TestCommandFactories:
 
         assert isinstance(submission, EasyApplySubmission)
         assert submission._retry_pending is retry_pending
+
+    @pytest.mark.parametrize(("rehearsal", "kind"), [(True, InHireRehearsal), (False, InHireAssistance)])
+    def test_inhire_command_hides_the_window_only_in_the_rehearsal(self, tmp_path, example_base_data, rehearsal, kind):
+        command = CommandLine(project_root=tmp_path)._inhire_command(max_jobs=1, rehearsal=rehearsal)
+
+        assert isinstance(command._scanner_factory(example_base_data, object()), kind)
+        assert command._browser_factory()._headless is rehearsal
+
+    def test_inhire_command_opens_one_job_by_default_and_answers_the_stop_button(self):
+        assert CommandLine._parser().parse_args(["inhire"]).max_jobs == 1
+        assert "inhire" in CommandLine.STOPPABLE_COMMANDS
 
     def test_search_and_apply_command_links_the_scanner_to_the_submission(self, tmp_path, example_base_data):
         command = CommandLine(project_root=tmp_path)._search_and_apply_command(max_jobs=3)

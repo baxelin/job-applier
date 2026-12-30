@@ -23,9 +23,10 @@ class RecruitingPlatformCatalog:
     """Plataformas conhecidas. Um site fora da lista aparece pelo próprio domínio (sem "www.")."""
 
     LINKEDIN: ClassVar = RecruitingPlatform(name="LinkedIn", domains=("linkedin.com",))
+    INHIRE: ClassVar = RecruitingPlatform(name="InHire", domains=("inhire.app",), preferred=True)
     KNOWN: ClassVar = (
         RecruitingPlatform(name="Gupy", domains=("gupy.io",), preferred=True),
-        RecruitingPlatform(name="InHire", domains=("inhire.app",), preferred=True),
+        INHIRE,
         LINKEDIN,
         RecruitingPlatform(name="Sólides", domains=("solides.com.br",)),
         RecruitingPlatform(name="Greenhouse", domains=("greenhouse.io", "grnh.se")),

@@ -6,12 +6,13 @@ from pydantic import Field
 from job_applier.models.base import NonEmptyText, StrictModel
 from job_applier.models.form_field import FieldKind
 from job_applier.models.job_posting import ApplyType
+from job_applier.models.recruiting_platform import RecruitingPlatformCatalog
 
 
 class ApplicationStatus(StrEnum):
     """Situação da vaga.
 
-    SUBMISSION_STARTED é gravada antes do clique em enviar e só sai daí com a confirmação do LinkedIn: a
+    SUBMISSION_STARTED é gravada antes do clique em enviar e só sai daí com a confirmação do site: a
     candidatura pode ter sido enviada, então nenhuma fila inclui essas vagas e cabe à pessoa conferir no site.
     """
 
@@ -56,6 +57,17 @@ class JobApplication(StrictModel):
     def needs_apply_check(self) -> bool:
         """O botão de candidatura não foi reconhecido: a pessoa confere no LinkedIn como se candidatar."""
         return self.status is ApplicationStatus.MANUAL_APPLICATION_PENDING and self.apply_type == ApplyType.UNKNOWN
+
+    @property
+    def is_on_inhire(self) -> bool:
+        """A candidatura é no site da InHire, onde o robô preenche e a pessoa envia."""
+        platform = RecruitingPlatformCatalog.of(self.external_apply_url)
+        return self.apply_type == ApplyType.EXTERNAL and platform == RecruitingPlatformCatalog.INHIRE
+
+    @property
+    def apply_page(self) -> str | None:
+        """Onde conferir a candidatura: o site da empresa, quando houver, ou a página do LinkedIn."""
+        return self.external_apply_url or self.url
 
 
 class UnknownQuestion(StrictModel):
