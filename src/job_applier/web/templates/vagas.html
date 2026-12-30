@@ -6,6 +6,13 @@
 {% if list.is_empty %}
 <p class="hint">O robô ainda não viu nenhuma vaga. Comece por <a href="/executar">Rodar</a>.</p>
 {% else %}
+{% if changed %}
+<div class="flash ok">
+  <p>{{ changed.company }}: {{ changed.title }} agora está como <strong>{{ situation_of(changed) }}</strong>.</p>
+  {% if sheet_is_open %}<p>A planilha não pôde ser atualizada, talvez porque esteja aberta no Excel. A mudança está salva, e a planilha se atualiza na próxima vez que o robô rodar.</p>{% endif %}
+  {% for link in marking_links(changed) if link.label == "Desfazer" %}<p><a href="{{ link.url }}">{{ link.label }}</a></p>{% endfor %}
+</div>
+{% endif %}
 <form class="card fields filters" method="get" action="/vagas">
   <label>Empresa ou cargo <input type="text" name="busca" value="{{ list.chosen.text }}"></label>
   <label>Situação <select name="situacao">{{ options(list.situations, list.chosen.situation) }}</select></label>
@@ -37,6 +44,9 @@
     {% elif job.resume_path %}<span class="hint">O PDF do CV não está mais na pasta</span>{% endif %}
     <a href="/cartas/nova?vaga={{ job.id }}">Escrever carta</a>
   </p>
+  {% with buttons = marking_links(job) %}
+  {% if buttons %}<p class="marks">{% for link in buttons %}<a class="button option" href="{{ link.url }}">{{ link.label }}</a>{% endfor %}</p>{% endif %}
+  {% endwith %}
 </div>
 {% else %}
 <p class="hint">Nenhuma vaga com esses filtros.</p>

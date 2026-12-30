@@ -35,7 +35,15 @@ class ApplicationRepository(ABC):
 
     @abstractmethod
     def list_all(self) -> list[JobApplication]:
-        """Todas as vagas, das mais recentes para as mais antigas."""
+        """Todas as vagas, das mais recentes para as mais antigas, com a marcação da pessoa que ainda vale."""
+
+    @abstractmethod
+    def is_current(self, application: JobApplication) -> bool:
+        """Se a vaga continua como foi lida: outra janela, ou o painel fora do Docker, pode tê-la mudado."""
+
+    @abstractmethod
+    def start_submission(self, application: JobApplication, notes: str, started_at: datetime) -> bool:
+        """Registra o envio iniciado só se a vaga continua como foi lida; falso, sem gravar, se mudou."""
 
     @abstractmethod
     def list_ready_for_easy_apply(self, limit: int | None = None, retry_pending: bool = False) -> list[JobApplication]:
@@ -79,7 +87,7 @@ class ApplicationRepository(ABC):
 
 
 class SqliteApplicationRepository(ApplicationRepository):
-    _COLUMNS = tuple(name for name in JobApplication.model_fields if name != "id")
+    _COLUMNS = tuple(name for name in JobApplication.model_fields if name not in ("id", "marking"))
     _KEPT_ON_UPDATE = frozenset({"job_key", "status", "created_at", "applied_at"})
     _TERM_COLUMNS = ("matched_terms", "missing_terms")
     _RETRIED_STATUSES = (ApplicationStatus.UNKNOWN_QUESTION_PENDING, ApplicationStatus.FAILED)
@@ -147,8 +155,41 @@ class SqliteApplicationRepository(ApplicationRepository):
 
     def list_all(self) -> list[JobApplication]:
         with self._database.connect() as connection:
-            rows = connection.execute("SELECT * FROM job_applications ORDER BY created_at DESC, id DESC").fetchall()
+            rows = connection.execute(
+                """
+                SELECT job.*, marking.action AS marking
+                FROM job_applications AS job
+                LEFT JOIN job_markings AS marking
+                  ON marking.id = (SELECT MAX(id) FROM job_markings WHERE application_id = job.id)
+                 AND marking.status = job.status AND marking.marked_at = job.updated_at
+                ORDER BY job.created_at DESC, job.id DESC
+                """
+            ).fetchall()
         return [self._from_row(row) for row in rows]
+
+    def is_current(self, application: JobApplication) -> bool:
+        with self._database.connect() as connection:
+            row = connection.execute(
+                "SELECT 1 FROM job_applications WHERE job_key = ? AND status = ? AND updated_at = ?",
+                (application.job_key, application.status.value, application.updated_at.isoformat()),
+            ).fetchone()
+        return row is not None
+
+    def start_submission(self, application: JobApplication, notes: str, started_at: datetime) -> bool:
+        with self._database.connect() as connection:
+            started = connection.execute(
+                "UPDATE job_applications SET status = ?, notes = ?, updated_at = ? "
+                "WHERE job_key = ? AND status = ? AND updated_at = ?",
+                (
+                    ApplicationStatus.SUBMISSION_STARTED.value,
+                    notes,
+                    started_at.isoformat(),
+                    application.job_key,
+                    application.status.value,
+                    application.updated_at.isoformat(),
+                ),
+            )
+        return started.rowcount == 1
 
     def list_ready_for_easy_apply(self, limit: int | None = None, retry_pending: bool = False) -> list[JobApplication]:
         with self._database.connect() as connection:
@@ -237,7 +278,7 @@ class SqliteApplicationRepository(ApplicationRepository):
 
     @classmethod
     def _to_row(cls, application: JobApplication) -> dict[str, object]:
-        row = application.model_dump(mode="json", exclude={"id"})
+        row = application.model_dump(mode="json", exclude={"id", "marking"})
         for column in cls._TERM_COLUMNS:
             row[column] = json.dumps(row[column], ensure_ascii=False)
         return row

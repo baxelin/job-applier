@@ -12,11 +12,12 @@ from job_applier.resume.saved_resumes import SavedResumes
 from job_applier.storage.application_repository import ApplicationRepository
 from job_applier.web.http import Request, Response
 from job_applier.web.job_list import JobFilter, JobList
+from job_applier.web.job_marking_pages import JobMarkingPages
 from job_applier.web.router import Router
 
 
 class JobPages:
-    """Telas das vagas: a lista com filtros e o PDF do CV. Só leem o banco; nada aqui muda uma vaga."""
+    """Telas das vagas: a lista com filtros e o PDF do CV. Só leem o banco; quem muda uma vaga é JobMarkingPages."""
 
     def __init__(
         self,
@@ -36,9 +37,13 @@ class JobPages:
         router.get("/vagas/cv", self._resume)
 
     def _list(self, request: Request) -> Response:
+        jobs, chosen = self._applications.list_all(), JobFilter.from_query(request.query)
         return self._render(
             "vagas.html",
-            list=JobList(self._applications.list_all(), JobFilter.from_query(request.query)),
+            list=JobList(jobs, chosen),
+            changed=next((job for job in jobs if str(job.id) == request.query.get("mudou")), None),
+            sheet_is_open="planilha" in request.query,
+            marking_links=lambda job: JobMarkingPages.links_for(job, chosen),
             situation_of=ApplicationLabels.situation_of,
             note_of=self._note_of,
             has_resume=self._resumes.has,

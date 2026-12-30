@@ -98,7 +98,7 @@ class ExcelReportWriter:
                 "Empresa": application.company,
                 "Vaga": application.title,
                 "Local": application.location,
-                "Status": ApplicationLabels.STATUS[application.status],
+                "Status": ApplicationLabels.status_of(application),
                 "Aderência": application.fit_percentage / 100,
                 "Candidatura": ApplicationLabels.APPLY_TYPE.get(application.apply_type),
                 "Link para aplicar": "Abrir" if application.external_apply_url else None,

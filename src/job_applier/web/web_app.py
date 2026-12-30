@@ -16,11 +16,13 @@ from job_applier.reporting.daily_summary import DailySummaryBuilder
 from job_applier.resume.saved_resumes import SavedResumes
 from job_applier.storage.application_repository import ApplicationRepository
 from job_applier.storage.database_backups import DatabaseUpdateError
+from job_applier.storage.job_marker import JobMarker
 from job_applier.storage.saved_job_search import SavedJobSearch
 from job_applier.web.answer_book_editor import AnswerBookEditError, AnswerBookEditor
 from job_applier.web.command_runner import CommandRunner, RunnerError
 from job_applier.web.cover_letter_pages import CoverLetterPages
 from job_applier.web.http import Request, Response
+from job_applier.web.job_marking_pages import JobMarkingPages
 from job_applier.web.job_pages import JobPages
 from job_applier.web.router import Router
 from job_applier.web.web_link import WebLink
@@ -47,6 +49,7 @@ class WebApp:
         saved_jobs: SavedJobSearch,
         applications: ApplicationRepository,
         saved_resumes: SavedResumes,
+        marker: JobMarker,
         today: Callable[[], date] = date.today,
     ) -> None:
         self._data_folder = data_folder
@@ -74,6 +77,7 @@ class WebApp:
         self._router.get("/estilo.css", self._stylesheet)
         CoverLetterPages(cover_letters, saved_jobs, self._page_with_menu).register(self._router)
         JobPages(applications, saved_resumes, base_data_loader, self._page_with_menu).register(self._router)
+        JobMarkingPages(marker, self._page_with_menu).register(self._router)
 
     def __call__(self, request: Request) -> Response:
         try:

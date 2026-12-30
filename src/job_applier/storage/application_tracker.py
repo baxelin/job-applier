@@ -77,9 +77,12 @@ class ApplicationTracker:
     def record_unavailable(self, application: JobApplication, reason: str) -> None:
         self._update_status(application, ApplicationStatus.SKIPPED, reason)
 
-    def record_submission_started(self, application: JobApplication, notes: str = _SUBMISSION_STARTED_NOTES) -> None:
-        """Chamado antes do clique em enviar: se a execução parar a partir daqui, a vaga não volta para a fila."""
-        self._update_status(application, ApplicationStatus.SUBMISSION_STARTED, notes)
+    def record_submission_started(self, application: JobApplication, notes: str = _SUBMISSION_STARTED_NOTES) -> bool:
+        """Chamado antes do clique em enviar: se a execução parar a partir daqui, a vaga não volta para a fila.
+
+        Falso quando a pessoa marcou a vaga nesse meio-tempo: a candidatura não pode ser enviada.
+        """
+        return self._applications.start_submission(application, notes, self._moment())
 
     def record_inhire_rehearsal(self, application: JobApplication, notes: str) -> None:
         """O ensaio não muda quem envia: a vaga continua esperando pela pessoa."""

@@ -1,5 +1,5 @@
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import ClassVar, Self
 from urllib.parse import urlencode
 
@@ -21,15 +21,16 @@ class Situation:
 class Situations:
     """As situações do filtro. As que nenhuma vaga tem ficam de fora da tela."""
 
-    DEFAULT = Situation("", "Todas menos as ignoradas", lambda job: job.status is not ApplicationStatus.SKIPPED)
+    DEFAULT = Situation("", "Todas menos as ignoradas e descartadas", lambda job: job.status is not ApplicationStatus.SKIPPED)
     EVERY = Situation("todas", "Todas", lambda job: True)
     READY = Situation("prontas_para_enviar", "Prontas para enviar", lambda job: job.is_ready_to_send)
+    DISCARDED = Situation("descartada", ApplicationLabels.DISCARDED, lambda job: job.is_discarded)
     TO_CHECK = Situation("conferir_candidatura", ApplicationLabels.APPLY_CHECK, lambda job: job.needs_apply_check)
 
     @classmethod
     def all(cls) -> tuple[Situation, ...]:
         statuses = (cls._with_status(status, label) for status, label in ApplicationLabels.STATUS.items())
-        return (cls.DEFAULT, cls.EVERY, cls.READY, cls.TO_CHECK, *statuses)
+        return (cls.DEFAULT, cls.EVERY, cls.READY, cls.TO_CHECK, *statuses, cls.DISCARDED)
 
     @classmethod
     def by_id(cls, situation_id: str) -> Situation:
@@ -37,7 +38,11 @@ class Situations:
 
     @staticmethod
     def _with_status(status: ApplicationStatus, label: str) -> Situation:
-        return Situation(status.value, label, lambda job: job.status is status and not job.needs_apply_check)
+        """As vagas com nome próprio (conferir, descartada) ficam só na opção delas."""
+        return Situation(
+            status.value, label,
+            lambda job: job.status is status and not job.needs_apply_check and not job.is_discarded,
+        )
 
 
 @dataclass(frozen=True)
@@ -64,8 +69,16 @@ class JobFilter:
         )
 
     def url_of_page(self, page: int) -> str:
+        return replace(self, page=page).url
+
+    @property
+    def url(self) -> str:
+        return f"/vagas?{self.query}"
+
+    @property
+    def query(self) -> str:
         chosen = {"busca": self.text, "situacao": self.situation, "onde": self.platform, "ordem": self.order}
-        return f"/vagas?{urlencode({**{name: value for name, value in chosen.items() if value}, 'pagina': page})}"
+        return urlencode({**{name: value for name, value in chosen.items() if value}, "pagina": self.page})
 
     def matches_text_and_platform(self, job: JobApplication) -> bool:
         return self._matches_platform(job) and (not self.text or SavedJobSearch.matches(self.text, job))

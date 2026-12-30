@@ -39,6 +39,7 @@ class InHireRun(ABC):
 
     PENDING = "com pergunta sem resposta"
     NOT_OPENED = "não abriram"
+    CHANGED = "mudaram durante a execução"
     _CONTRACT_TYPE = "contractType"
     _SALARY = "salaryExpectation"
     _COUNTRY_CODE = "+55"
@@ -106,6 +107,9 @@ class InHireRun(ABC):
 
     def _process(self, application: JobApplication) -> None:
         logger.info("Vaga: %s - %s", application.company, application.title)
+        if not self._applications.is_current(application):
+            self._skip_changed(application)
+            return
         try:
             self._guard.check(self._browser.open_job(application.external_apply_url or ""))
             fields = self._browser.read_form()
@@ -212,12 +216,18 @@ class InHireRun(ABC):
         if self._consecutive_failures >= self._max_consecutive_failures:
             raise StopRun(f"{self._consecutive_failures} vagas seguidas falharam. Última: {reason}")
 
+    def _skip_changed(self, application: JobApplication) -> None:
+        """A pessoa marcou a vaga no painel depois que a fila foi lida: vale o que ela marcou."""
+        logger.info("%s - %s: mudou durante a execução; pulada.", application.company, application.title)
+        self._tally[self.CHANGED] += 1
+
     def _count_success(self, tally: str) -> None:
         self._tally[tally] += 1
         self._consecutive_failures = 0
 
     def _result(self, status: ScanStatus, reason: str) -> ScanResult:
-        labels = (self.finished_label, self.PENDING, self.NOT_OPENED)
+        changed = (self.CHANGED,) if self._tally[self.CHANGED] else ()
+        labels = (self.finished_label, self.PENDING, self.NOT_OPENED, *changed)
         return ScanResult(
             status=status,
             reason=f"{reason} Resultado: {', '.join(f'{self._tally[label]} {label}' for label in labels)}.",
@@ -273,7 +283,10 @@ class InHireAssistance(InHireRun):
     ) -> None:
         resume_copy = evidence.folder / resume.name
         resume_copy.write_bytes(resume.content)
-        self._tracker.record_submission_started(application, self._UNCONFIRMED_NOTES)
+        if not self._tracker.record_submission_started(application, self._UNCONFIRMED_NOTES):
+            evidence.record_result("não entregue, a vaga mudou durante a execução")
+            self._skip_changed(application)
+            return
         evidence.record_result("entregue à pessoa; sem confirmação de envio até aqui")
         self._hand_over(left, resume_copy)
         state = self._wait_for_person(application)

@@ -202,6 +202,47 @@ class TestEasyApplySubmission:
         assert browser.opened_jobs == []
 
 
+class TestMarkedDuringTheRun:
+    """O painel e o robô podem estar em ambientes que não se enxergam (Windows e Docker)."""
+
+    def test_a_job_marked_before_its_turn_is_not_opened(self, make_submission, save_job, applications):  # noqa: F811
+        save_job("1", fit=90)
+        save_job("2", fit=80)
+
+        def mark_the_second() -> None:
+            applications.update_status(job_key("2"), ApplicationStatus.SKIPPED, "Marcada", NOW)
+
+        browser = FakeApplicationBrowser(
+            {"1": FakeApplicationForm([REVIEW], after_click=mark_the_second), "2": FakeApplicationForm([REVIEW])}
+        )
+
+        result = make_submission(browser).run()
+
+        assert browser.opened_jobs == ["1"]
+        assert "1 mudaram durante a execução" in result.reason
+        assert recorded(applications, "2").notes == "Marcada"
+
+    def test_a_job_marked_while_the_form_is_filled_is_not_sent(
+        self, make_submission, save_job, applications  # noqa: F811
+    ):
+        save_job("1")
+        form = FakeApplicationForm([REVIEW])
+        browser = FakeApplicationBrowser({"1": form})
+
+        def open_and_mark():
+            applications.mark_applied(job_key("1"), "Marcada", NOW)
+            return form
+
+        browser.open_application_form = open_and_mark
+
+        make_submission(browser).run()
+
+        assert form.closed and not form.submitted
+        assert (recorded(applications, "1").status, recorded(applications, "1").notes) == (
+            ApplicationStatus.APPLIED, "Marcada",
+        )
+
+
 def raising(error: BaseException):
     def interrupt() -> None:
         raise error

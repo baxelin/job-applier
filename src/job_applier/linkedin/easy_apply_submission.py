@@ -66,7 +66,11 @@ class EasyApplySubmission(EasyApplyRun):
         job_id = self._job_id(application)
         try:
             step = form.read_step()
-            self._tracker.record_submission_started(application)
+            if not self._tracker.record_submission_started(application):
+                self._discard(form, job_id)
+                evidence.record_result("não enviada, a vaga mudou durante a execução")
+                self._skip_changed(application)
+                return
             form.submit(step)
         except EasyApplySubmissionUnconfirmedError as error:
             detail = f"{error}{self._saved_page_note(job_id)}"

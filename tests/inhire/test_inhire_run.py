@@ -303,3 +303,33 @@ def test_salary_follows_the_contract_type_answered_in_the_form(make_run, save_jo
     run.run()
 
     assert browser.filled == {"salaryExpectation": "5250", "contractType": "PJ"}
+
+
+class TestMarkedDuringTheRun:
+    def test_a_job_marked_before_its_turn_is_not_opened(self, make_run, save_job, applications):
+        save_job("1", fit=90)
+        save_job("2", fit=10)
+        browser = FakeInHireBrowser(
+            FULL, on_wait=lambda: applications.update_status("2", ApplicationStatus.SKIPPED, "Marcada", NOW)
+        )
+
+        result = make_run(browser).run()
+
+        assert len(browser.opened) == 1
+        assert "1 mudaram durante a execução" in result.reason
+        assert job(applications, "2").notes == "Marcada"
+
+    def test_a_job_marked_while_the_page_is_filled_is_not_handed_over(self, make_run, save_job, applications):
+        save_job()
+        browser = FakeInHireBrowser(FULL)
+        fill = browser.fill
+
+        def fill_and_mark(item, answer) -> bool:
+            applications.update_status("1", ApplicationStatus.SKIPPED, "Marcada", NOW)
+            return fill(item, answer)
+
+        browser.fill = fill_and_mark
+
+        make_run(browser).run()
+
+        assert (job(applications).status, job(applications).notes) == (ApplicationStatus.SKIPPED, "Marcada")

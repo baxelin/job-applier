@@ -19,7 +19,7 @@ class DailyReportText:
     def _waiting(summary: DailySummary) -> list[str]:
         items = [
             (summary.ready_to_send, 'prontas para enviar: rode "aplicar"'),
-            (summary.manual_pending, 'para aplicar no site da empresa (planilha, coluna "Link para aplicar")'),
+            (summary.manual_pending, 'para você se candidatar (planilha, colunas "Link para aplicar" e "Link da vaga")'),
             (summary.inhire_pending, 'na InHire: rode "inhire", o robô preenche e você anexa o CV e envia'),
             (summary.question_pending, 'pendentes de pergunta: depois de responder, rode "aplicar --repetir-pendentes"'),
             (summary.inhire_question_pending, 'da InHire pendentes de pergunta: depois de responder, rode "inhire"'),

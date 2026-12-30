@@ -26,8 +26,21 @@ class ApplicationStatus(StrEnum):
     FAILED = "erro"
 
 
+class MarkingAction(StrEnum):
+    """O que a pessoa marcou no painel."""
+
+    APPLIED = "me_candidatei"
+    CONFIRMED_SENT = "foi_enviada"
+    CONFIRMED_NOT_SENT = "nao_foi_enviada"
+    DISCARDED = "descartada"
+
+
 class JobApplication(StrictModel):
-    """Registro de uma vaga processada: análise, CV gerado e situação da candidatura."""
+    """Registro de uma vaga processada: análise, CV gerado e situação da candidatura.
+
+    marking é a marcação da pessoa que ainda vale: some quando o robô muda a vaga depois. Fica em outra tabela, e
+    só ApplicationRepository.list_all a preenche.
+    """
 
     id: int | None = None
     job_key: NonEmptyText
@@ -52,6 +65,17 @@ class JobApplication(StrictModel):
     created_at: datetime
     updated_at: datetime
     applied_at: datetime | None = None
+    marking: MarkingAction | None = None
+
+    @property
+    def version(self) -> str:
+        """Identifica o estado da vaga, para nunca gravar por cima de uma mudança que a pessoa não viu."""
+        return f"{self.status.value}|{self.updated_at.isoformat()}"
+
+    @property
+    def is_discarded(self) -> bool:
+        """Descartada pela pessoa, e não pelos filtros."""
+        return self.status is ApplicationStatus.SKIPPED and self.marking is MarkingAction.DISCARDED
 
     @property
     def needs_apply_check(self) -> bool:
@@ -65,6 +89,15 @@ class JobApplication(StrictModel):
             self.apply_type == ApplyType.EASY_APPLY
             and self.resume_path is not None
             and self.status in (ApplicationStatus.CV_GENERATED, ApplicationStatus.REHEARSED)
+        )
+
+    @property
+    def may_be_sent_by_the_robot(self) -> bool:
+        """Está numa fila de envio automático, contando a de repetir as pendentes de pergunta."""
+        return self.is_ready_to_send or (
+            self.apply_type == ApplyType.EASY_APPLY
+            and self.resume_path is not None
+            and self.status is ApplicationStatus.UNKNOWN_QUESTION_PENDING
         )
 
     @property

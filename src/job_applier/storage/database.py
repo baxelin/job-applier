@@ -147,6 +147,21 @@ class Database:
                 || 'candidatar ou se você já se candidatou. O robô não tenta esta vaga.')
         WHERE apply_type = 'desconhecido' AND status = 'cv_gerado';
         """,
+        # 11: marcações feitas no painel. É outra tabela porque a v0.1.0 recusa colunas que não conhece nas vagas
+        """
+        CREATE TABLE job_markings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            application_id INTEGER NOT NULL REFERENCES job_applications(id),
+            action TEXT NOT NULL,
+            status TEXT NOT NULL,
+            marked_at TEXT NOT NULL,
+            previous_status TEXT NOT NULL,
+            previous_notes TEXT,
+            previous_updated_at TEXT NOT NULL,
+            previous_applied_at TEXT
+        );
+        CREATE INDEX job_markings_by_application ON job_markings (application_id);
+        """,
     )
 
     def __init__(self, path: Path, backups: DatabaseBackups | None = None) -> None:

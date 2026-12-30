@@ -3,7 +3,7 @@ from datetime import date, datetime
 import pytest
 from openpyxl import load_workbook
 
-from job_applier.models.job_application import ScanRun, UnknownQuestion
+from job_applier.models.job_application import ApplicationStatus, MarkingAction, ScanRun, UnknownQuestion
 from job_applier.storage.excel_report_writer import ExcelReportWriter, SpreadsheetLockedError
 from tests.storage.conftest import MOMENT, application
 
@@ -35,6 +35,12 @@ class TestExcelReportWriter:
         assert row["Aderência"].value == 0.75 and row["Aderência"].number_format == "0%"
         assert row["Tem"].value == "Python, Docker"
         assert row["Área recusada"].value == "Não"
+
+    def test_a_discarded_job_is_not_called_skipped(self, writer, tmp_path):
+        writer.write([application(status=ApplicationStatus.SKIPPED, marking=MarkingAction.DISCARDED)], [])
+
+        sheet = load_workbook(tmp_path / "data" / "candidaturas.xlsx")["Vagas"]
+        assert sheet["E2"].value == "Descartada por você"
 
     def test_links_resume_relative_to_the_spreadsheet_and_job_url(self, writer, tmp_path):
         writer.write([application()], [])

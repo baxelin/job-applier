@@ -47,7 +47,7 @@ class DailySummaryBuilder:
             day=day,
             sent=tuple(item for item in records if item.applied_at and item.applied_at.date() == day),
             seen=len(seen_today),
-            skipped=sum(item.status is ApplicationStatus.SKIPPED for item in seen_today),
+            skipped=sum(item.status is ApplicationStatus.SKIPPED and not item.is_discarded for item in seen_today),
             ready_to_send=len(self._applications.list_ready_for_submission()),
             manual_pending=self._count(records, ApplicationStatus.MANUAL_APPLICATION_PENDING) - len(to_check) - inhire_new,
             inhire_pending=inhire_new,

@@ -66,8 +66,8 @@ class TestDatabase:
             version = connection.execute("PRAGMA user_version").fetchone()[0]
             tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
 
-        assert version == 10
-        assert {"job_applications", "unknown_questions", "scan_runs", "unreadable_jobs"} <= tables
+        assert version == 11
+        assert {"job_applications", "unknown_questions", "scan_runs", "unreadable_jobs", "job_markings"} <= tables
 
     def test_migrates_a_version_1_database_keeping_its_data(self, tmp_path):
         path = tmp_path / "antigo.db"
@@ -169,7 +169,7 @@ class TestDatabase:
         with Database(path).connect() as connection:
             after = self._contents(connection)
 
-        assert after.pop("unreadable_jobs") == []
+        assert after.pop("unreadable_jobs") == [] and after.pop("job_markings") == []
         assert after == before
 
     @pytest.mark.parametrize("version", [7, 9])

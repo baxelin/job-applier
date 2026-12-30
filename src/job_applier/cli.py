@@ -45,11 +45,13 @@ from job_applier.resume.resume_upload_file import ResumeUploadFileLoader
 from job_applier.resume.saved_resumes import SavedResumes
 from job_applier.run_activity import BrowserInUseError, BrowserUse, RunActivity
 from job_applier.runtime_environment import RuntimeEnvironment
-from job_applier.storage.application_repository import SqliteApplicationRepository
+from job_applier.storage.application_repository import ApplicationRepository, SqliteApplicationRepository
 from job_applier.storage.application_tracker import ApplicationTracker
 from job_applier.storage.database import Database
 from job_applier.storage.database_backups import DatabaseUpdateError
 from job_applier.storage.excel_report_writer import ExcelReportWriter
+from job_applier.storage.job_marker import JobMarker
+from job_applier.storage.job_marking_repository import SqliteJobMarkingRepository
 from job_applier.storage.saved_job_search import SavedJobSearch
 from job_applier.storage.scan_run_repository import SqliteScanRunRepository
 from job_applier.storage.search_progress_repository import SqliteSearchProgressRepository
@@ -257,11 +259,20 @@ class CommandLine:
             SavedJobSearch(applications),
             applications,
             SavedResumes(self._project_root),
+            self._job_marker(applications),
         )
         return WebCommand(
             lambda: LocalWebServer.on_available_port(app, port),
             OpenPanel(self._activity_dir, RuntimeEnvironment().name),
             on_close=runner.shutdown,
+        )
+
+    def _job_marker(self, applications: ApplicationRepository) -> JobMarker:
+        return JobMarker(
+            SqliteJobMarkingRepository(self._database),
+            applications,
+            refresh_report=self._tracker().refresh_report,
+            is_busy=self._browser_lock().is_busy,
         )
 
     def _cover_letters(self) -> CoverLetters:

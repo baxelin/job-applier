@@ -25,8 +25,14 @@ class ApplicationLabels:
         ApplyType.UNKNOWN: "Desconhecida",
     }
     APPLY_CHECK = "Conferir como se candidatar"
+    DISCARDED = "Descartada por você"
 
     @classmethod
     def situation_of(cls, job: JobApplication) -> str:
         """O status da vaga; a que não tem botão de candidatura reconhecido ganha nome próprio."""
-        return cls.APPLY_CHECK if job.needs_apply_check else cls.STATUS[job.status]
+        return cls.APPLY_CHECK if job.needs_apply_check else cls.status_of(job)
+
+    @classmethod
+    def status_of(cls, job: JobApplication) -> str:
+        """O status da vaga, separando a que a pessoa descartou da que os filtros ignoraram."""
+        return cls.DISCARDED if job.is_discarded else cls.STATUS[job.status]

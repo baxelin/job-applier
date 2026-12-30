@@ -45,6 +45,7 @@ class EasyApplyRun(ABC):
     UNAVAILABLE = "indisponíveis"
     NOT_LOADED = "não carregaram"
     FAILED = "com erro"
+    CHANGED = "mudaram durante a execução"
     _CLOSED_REASON = "Vaga encerrada: não aceita mais candidaturas."
     _SNAPSHOT_PREFIX = "vaga"
 
@@ -140,11 +141,15 @@ class EasyApplyRun(ABC):
             self.NOT_LOADED,
             self.FAILED,
         )
-        return ", ".join(f"{self._tally[label]} {label}" for label in labels)
+        changed = (self.CHANGED,) if self._tally[self.CHANGED] else ()
+        return ", ".join(f"{self._tally[label]} {label}" for label in (*labels, *changed))
 
     def _process(self, application: JobApplication) -> None:
         job_id = self._job_id(application)
         logger.info("Vaga: %s - %s", application.company, application.title)
+        if not self._applications.is_current(application):
+            self._skip_changed(application)
+            return
         self._pacer.between_actions()
         try:
             page = self._browser.open_job(job_id)
@@ -213,6 +218,11 @@ class EasyApplyRun(ABC):
     def _evidence_for(self, application: JobApplication) -> RehearsalEvidence:
         resume_name = Path(application.resume_path or application.job_key).stem
         return RehearsalEvidence(self._evidence_dir / f"{self._now():%Y-%m-%d_%H-%M-%S}_{resume_name}", application)
+
+    def _skip_changed(self, application: JobApplication) -> None:
+        """A pessoa marcou a vaga no painel depois que a fila foi lida: vale o que ela marcou."""
+        logger.info("%s - %s: mudou durante a execução; nada foi enviado.", application.company, application.title)
+        self._tally[self.CHANGED] += 1
 
     def _handle_closed(self, application: JobApplication) -> None:
         logger.info("%s - %s: %s", application.company, application.title, self._CLOSED_REASON)

@@ -48,4 +48,5 @@ button.option:hover { color: #fff; background: var(--accent); filter: none; }
 .job { overflow-wrap: anywhere; }
 .job p { margin: 0 0 0.4rem; }
 .note { white-space: pre-wrap; }
+.job .marks { margin: 0.7rem 0 0; }
 .links { display: flex; flex-wrap: wrap; gap: 0.3rem 1.2rem; }

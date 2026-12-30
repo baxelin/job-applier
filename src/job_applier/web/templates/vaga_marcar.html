@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Vagas · job-applier{% endblock %}
+{% block content %}
+<h1>{{ "Esta vaga mudou" if changed else label }}</h1>
+<h2>{{ job.company }}: {{ job.title }}</h2>
+<p>Situação agora: <strong>{{ situation }}</strong></p>
+{% if job.notes %}<p class="note meta">{{ job.notes }}</p>{% endif %}
+
+{% if changed %}
+<p class="flash alert">A vaga mudou depois que você abriu a página, ou essa opção não vale para a situação dela. Nada foi gravado agora. Confira a situação acima e escolha de novo na lista.</p>
+<p><a class="button" href="{{ back }}">Voltar para as vagas</a></p>
+{% else %}
+{% if problem %}<p class="flash alert">{{ problem }}</p>{% endif %}
+<form class="card" method="post" action="{{ path }}">
+  <p>{{ explanation }}</p>
+  {% if robot_may_send %}<p class="flash alert"><strong>Atenção:</strong> a vaga volta para a fila, e o robô pode enviar a candidatura na próxima vez que rodar. Só desfaça se você não se candidatou.</p>{% endif %}
+  <input type="hidden" name="id" value="{{ job.id }}">
+  <input type="hidden" name="version" value="{{ job.version }}">
+  <input type="hidden" name="filters" value="{{ filters }}">
+  {% if action %}<input type="hidden" name="acao" value="{{ action }}">{% endif %}
+  {% if asks_day %}
+  <p><label>Dia do envio <input type="date" name="day" value="{{ day }}" max="{{ today }}"></label></p>
+  <p><label><input type="checkbox" name="unknown_day" value="1"{% if unknown_day %} checked{% endif %}> Não lembro o dia</label></p>
+  {% endif %}
+  <div class="buttons"><button type="submit">{{ label }}</button></div>
+</form>
+<p><a href="{{ back }}">Voltar sem mudar nada</a></p>
+{% endif %}
+{% endblock %}

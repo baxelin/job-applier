@@ -145,7 +145,23 @@ Abra **Vagas** no painel. A lista mostra a situação de cada vaga, a aderência
 - Dá para procurar por empresa ou cargo, filtrar por onde se candidatar e ordenar pela maior aderência.
 - **Ver CV** abre o PDF no navegador, e **Baixar CV** salva com o nome que a empresa vai ver. Se você apagou ou moveu o PDF, a tela avisa.
 
-A tela só mostra as vagas: ainda não dá para mudar a situação de uma por ali. A planilha `candidaturas.xlsx` continua sendo criada, com as mesmas informações e algumas a mais.
+A planilha `candidaturas.xlsx` continua sendo criada, com as mesmas informações e algumas a mais.
+
+### Marcar o que você já resolveu
+
+Em **Vagas**, cada vaga tem os botões que servem para a situação dela. Todos abrem uma página de confirmação antes de mudar alguma coisa.
+
+| Botão | Quando usar | O que acontece |
+| --- | --- | --- |
+| **Já me candidatei** | Você se candidatou por conta própria | Vira `Candidatura enviada`, com o dia que você escolher, e o robô não tenta mais |
+| **Descartar** | A vaga não interessa | Vira `Descartada por você` e sai das pendências |
+| **Conferi: foi enviada** | O envio ficou sem confirmação ou deu erro, e você viu no site que a candidatura chegou | Vira `Candidatura enviada` |
+| **Conferi: não foi enviada** | Você conferiu, e a candidatura não chegou | Vai para `Pendente – aplicar manualmente`. O robô nunca envia essas vagas sozinho. As da InHire voltam para a lista em que ele preenche e você envia |
+| **Desfazer** | Você marcou por engano | A vaga volta a ser exatamente como era. Se ela voltar para a fila do robô, a página avisa |
+
+- Enquanto um comando estiver rodando, o painel pede para esperar.
+- A observação do robô não se perde: a sua marcação entra antes dela.
+- Se a planilha estiver aberta no Excel, a marcação vale do mesmo jeito, e a planilha se atualiza na próxima vez que o robô rodar.
 
 ### Preencher vagas da InHire
 
@@ -209,12 +225,14 @@ Para desfazer, feche o programa e devolva o nome original ao arquivo do passo 3.
 
 | Status | Significado |
 | --- | --- |
-| `Candidatura enviada` | Enviada e confirmada pelo LinkedIn ou pela InHire |
+| `Candidatura enviada` | Enviada e confirmada pelo LinkedIn ou pela InHire, ou marcada por você |
 | `CV gerado` | Currículo pronto, candidatura ainda não enviada |
 | `Pendente – pergunta sem resposta` | Falta você responder uma pergunta do formulário |
-| `Pendente – aplicar manualmente` | A candidatura é feita no site da empresa. Se a coluna **Candidatura** disser `Desconhecida`, o robô não reconheceu o botão: abra o **Link da vaga** e confira no LinkedIn |
+| `Pendente – aplicar manualmente` | A candidatura fica com você, quase sempre no site da empresa. Se a coluna **Candidatura** disser `Desconhecida`, o robô não reconheceu o botão: abra o **Link da vaga** e confira no LinkedIn |
 | `Ignorada` | Não passou nos filtros (o motivo está em **Observação**) |
-| `Erro` | Algo falhou. Confira no LinkedIn se a candidatura foi enviada antes de tentar de novo |
+| `Descartada por você` | Você descartou a vaga no painel |
+| `Envio sem confirmação – conferir` | A candidatura pode ter sido enviada. Confira no site e marque o resultado em **Vagas** |
+| `Erro` | Algo falhou. Confira no LinkedIn se a candidatura foi enviada e marque o resultado em **Vagas** |
 | `Ensaio OK` | Formulário preenchido num teste, sem enviar (só pelo terminal) |
 
 ### Ajustar as buscas e os filtros
@@ -247,7 +265,7 @@ Edite `config\config.json` com o Bloco de Notas. As mudanças valem na próxima 
 | "Não consegui salvar a cópia de segurança do banco de vagas" | O programa não atualizou nada, e os seus dados continuam como estavam. Libere espaço no disco, confira se a pasta que aparece na mensagem não está bloqueada e clique em **Tentar de novo** |
 | "Não consegui atualizar o banco de vagas" | Também nada mudou. Feche as outras janelas do programa e tente de novo. Se continuar, abra uma issue com o texto da mensagem |
 | A InHire recusa o envio ou insiste na verificação | Feche a janela e candidate-se pelo seu navegador, com o link que aparece no painel |
-| Uma vaga ficou com `Erro` | Em **Vagas**, escolha a situação **Erro**, leia a observação e confira no LinkedIn se a candidatura foi enviada |
+| Uma vaga ficou com `Erro` | Em **Vagas**, escolha a situação **Erro**, leia a observação, confira no LinkedIn se a candidatura foi enviada e marque o resultado |
 
 Não achou o seu problema? [Abra uma issue](https://github.com/baxelin/job-applier/issues) contando o que aconteceu. Não envie as pastas `personal`, `profile` nem `data`: elas têm dados pessoais.
 
@@ -335,7 +353,7 @@ Para usar outra pasta de dados, com `personal/`, `config/`, `data/` e `profile/`
 - **Envio sem confirmação do LinkedIn:** o envio é registrado antes do clique. Se a confirmação não aparecer, ou se o programa for fechado no meio, a vaga nunca é reenviada sozinha e aparece no painel e no resumo do dia para você conferir no LinkedIn.
 - **InHire:** o programa não tem código para anexar, aceitar termos nem enviar nesse site. O envio é registrado antes de a janela passar para a pessoa, e só a mensagem de sucesso do site o confirma.
 - **Captcha, verificação ou restrição:** a execução para na hora.
-- **Limite diário:** opcional, em `daily_submission_limit` no `config.json`. Sem ele, só o `--max-vagas` limita os envios.
+- **Limite diário:** opcional, em `daily_submission_limit` no `config.json`. Conta também as candidaturas que você marcar com a data de hoje. Sem ele, só o `--max-vagas` limita os envios.
 
 O banco `data/job_applier.db` é a fonte da verdade, e a planilha é recriada a partir dele. Antes de migrar um banco que já existe, o programa o copia para `data/copias-do-banco/`; sem a cópia, a migração não roda, e todas as migrações pendentes entram numa transação só. Para diagnóstico, veja `data/logs/` (andamento), `data/debug/` (HTML e imagens das páginas com problema), `data/ensaios/` e `data/envios/` (formulários preenchidos).
 

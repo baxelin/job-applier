@@ -28,7 +28,7 @@ Itens marcados com **(testado)** foram reproduzidos; os outros problemas vieram 
   - [x] InHire em modo assistido: o robô preenche, e a pessoa anexa o CV, aceita os termos e envia (o site usa captcha).
   - [ ] Gupy: adiada em 30/12/2026, segue manual (conta única para todas as empresas e área de candidatura vedada a robôs).
 - [x] Tela de vagas no painel: lista com filtros, link da vaga, CV e observação, sem depender da planilha.
-- [ ] Marcar uma vaga pelo painel como aplicada manualmente, descartada ou conferida depois de um erro.
+- [x] Marcar uma vaga pelo painel como aplicada manualmente, descartada ou conferida depois de um erro.
 - [ ] Acompanhar o retorno das empresas (em análise, entrevista, recusa, proposta), com data e anotações.
 - [ ] Estatísticas: envios por semana, taxa de resposta por busca, área e plataforma, e motivos mais comuns de vaga ignorada.
 - [ ] Termos mais pedidos que faltam no CV, somando as vagas do banco, para orientar os estudos e a revisão do glossário.

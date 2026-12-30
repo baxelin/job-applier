@@ -1,5 +1,5 @@
 import json
-from datetime import date, datetime
+from datetime import date, datetime, time
 from pathlib import Path
 
 import pytest
@@ -10,6 +10,8 @@ from job_applier.models.job_application import JobApplication, UnknownQuestion
 from job_applier.reporting.daily_summary import DailySummary
 from job_applier.onboarding.resume_builder import ProfileError
 from job_applier.resume.saved_resumes import SavedResumes
+from job_applier.storage.job_marker import JobMarker
+from job_applier.storage.job_marking_repository import SqliteJobMarkingRepository
 from job_applier.storage.saved_job_search import SavedJobSearch
 from job_applier.web.answer_book_editor import AnswerBookEditor
 from job_applier.web.command_runner import RunnerError, RunProgress
@@ -121,19 +123,24 @@ def answers_path(tmp_path, answer_book_data):
 
 
 @pytest.fixture
-def make_app(answers_path, example_base_data, runner, onboarding, letters, applications, tmp_path):  # noqa: F811
+def make_app(answers_path, example_base_data, runner, onboarding, letters, applications, database, tmp_path):  # noqa: F811
     default_letters = letters
 
     def make(
         questions=(), base_data=example_base_data, unconfirmed=(), to_check=(), letters=default_letters,
-        inhire_pending=0, manual_pending=0, failed=(),
+        inhire_pending=0, manual_pending=0, failed=(), busy=False,
     ) -> WebApp:
         loader = FakeBaseDataLoader(base_data)
         return WebApp(
             loader,
             FakeSummaryBuilder(questions, unconfirmed, to_check, inhire_pending, manual_pending, failed),
             AnswerBookEditor(answers_path, loader), runner, onboarding, Path("D:/dados/jhenyfer"), letters,
-            SavedJobSearch(applications), applications, SavedResumes(tmp_path), today=lambda: TODAY,
+            SavedJobSearch(applications), applications, SavedResumes(tmp_path),
+            JobMarker(
+                SqliteJobMarkingRepository(database), applications, lambda: None, is_busy=lambda: busy,
+                now=lambda: datetime.combine(TODAY, time(9)),
+            ),
+            today=lambda: TODAY,
         )
 
     return make

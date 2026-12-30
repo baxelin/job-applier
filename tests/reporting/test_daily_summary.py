@@ -3,9 +3,11 @@ from datetime import date, datetime
 import pytest
 
 from job_applier.models.form_field import FieldKind
-from job_applier.models.job_application import ApplicationStatus
+from job_applier.models.job_application import ApplicationStatus, MarkingAction
 from job_applier.reporting.daily_report_text import DailyReportText
 from job_applier.reporting.daily_summary import DailySummaryBuilder
+from job_applier.storage.job_marker import JobMarker
+from job_applier.storage.job_marking_repository import SqliteJobMarkingRepository
 from tests.factories import text_field, tracker_for
 from tests.storage.conftest import application
 
@@ -44,6 +46,17 @@ class TestDailySummaryBuilder:
 
         assert [item.company for item in summary.sent] == ["Empresa 1"]
         assert (summary.seen, summary.with_resume, summary.skipped) == (3, 2, 1)
+
+    def test_a_job_the_person_discarded_is_not_one_the_filters_skipped(self, builder, applications, database):
+        job = save(applications, "1")
+        marker = JobMarker(
+            SqliteJobMarkingRepository(database), applications, lambda: None, is_busy=lambda: False, now=lambda: TODAY
+        )
+
+        marker.mark(str(job.id), job.version, MarkingAction.DISCARDED)
+
+        summary = builder.build(DAY)
+        assert (summary.seen, summary.with_resume, summary.skipped, summary.ready_to_send) == (1, 1, 0, 0)
 
     def test_pending_work_comes_from_every_day(self, builder, applications):
         save(applications, "1", created_at=YESTERDAY)
@@ -123,7 +136,7 @@ class TestDailyReportText:
         assert "1 pendentes de pergunta" in text
         assert '"Você tem CNH?" (2x, última: Empresa 3)\n' in text
         assert '"Por que nós?" (1x, última: Empresa 3) [nova]' in text
-        assert "para aplicar no site da empresa" not in text
+        assert "para você se candidatar" not in text
 
     def test_shows_where_to_check_an_unconfirmed_submission(self, builder, applications):
         save(applications, "1", status=ApplicationStatus.SUBMISSION_STARTED, title="Dev Python")
@@ -144,7 +157,7 @@ class TestDailyReportText:
 
         assert "1 sem botão de candidatura reconhecido" in text
         assert "Empresa 1: Dev Python (https://www.linkedin.com/jobs/view/1/)" in text
-        assert "site da empresa" not in text
+        assert "para você se candidatar" not in text
 
     def test_marks_the_questions_that_can_only_be_answered_on_linkedin(self, builder, applications, questions):
         pending = save(applications, "1", status=ApplicationStatus.UNKNOWN_QUESTION_PENDING)
