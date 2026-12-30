@@ -7,6 +7,7 @@ from job_applier.models.job_application import ApplicationStatus
 from job_applier.reporting.daily_summary import DailySummaryBuilder
 from job_applier.storage.company_response_repository import SqliteCompanyResponseRepository
 from job_applier.web.http import Request
+from tests.factories import text_field, tracker_for
 from tests.storage.conftest import MOMENT, application
 
 PDF = b"%PDF-1.7 curriculo"
@@ -284,7 +285,7 @@ class TestDashboardLinks:
         assert 'href="/vagas?situacao=erro"' in page
         assert "planilha" not in page
 
-    def test_the_lists_match_the_numbers(self, applications, questions, database, open_jobs, add):
+    def test_the_lists_match_the_numbers(self, applications, questions, database, pending_jobs, open_jobs, add):
         pending, blocked = ApplicationStatus.MANUAL_APPLICATION_PENDING, ApplicationStatus.UNKNOWN_QUESTION_PENDING
         easy, external = "candidatura_simplificada", "site_externo"
         inhire = "https://a.inhire.app/1"
@@ -297,7 +298,7 @@ class TestDashboardLinks:
         add(company="InHire", apply_type=external, status=pending, external_apply_url=inhire)
         add(company="InHire travada", apply_type=external, status=blocked, external_apply_url=inhire)
         add(company="Travada", apply_type=easy, status=blocked)
-        summary = DailySummaryBuilder(applications, questions, SqliteCompanyResponseRepository(database)).build(MOMENT.date())
+        summary = DailySummaryBuilder(applications, questions, SqliteCompanyResponseRepository(database), pending_jobs).build(MOMENT.date())
 
         def shown(**query) -> int:
             return len(companies(open_jobs(**query)))
@@ -308,3 +309,25 @@ class TestDashboardLinks:
         assert shown(situacao="conferir_candidatura") == len(summary.to_check) == 1
         assert shown(situacao=blocked, onde="fora_da_inhire") == summary.question_pending == 1
         assert shown(situacao=blocked, onde="InHire") == summary.inhire_question_pending == 1
+
+    def test_the_blocked_jobs_are_split_by_who_has_every_answer(
+        self, applications, questions, database, pending_jobs, open_jobs, add, tmp_path
+    ):
+        easy = {"apply_type": "candidatura_simplificada", "resume_path": "data/cvs/cv.pdf"}
+        inhire = {**easy, "apply_type": "site_externo", "external_apply_url": "https://a.inhire.app/1"}
+        for company, asked, kind in [
+            ("Respondida", "Pretensão salarial?", easy), ("Travada", "Por que nós?", easy),
+            ("InHire respondida", "Pretensão salarial", inhire), ("InHire travada", "Por que nós?", inhire),
+        ]:
+            tracker_for(tmp_path).record_unknown_questions(add(company=company, **kind), [text_field(asked)])
+        summary = DailySummaryBuilder(
+            applications, questions, SqliteCompanyResponseRepository(database), pending_jobs
+        ).build(MOMENT.date())
+
+        def shown(situation: str, where: str) -> list[str]:
+            return companies(open_jobs(situacao=situation, onde=where))
+
+        assert shown("pergunta_respondida", "fora_da_inhire") == ["Respondida"] and summary.question_answered == 1
+        assert shown("pergunta_esperando", "fora_da_inhire") == ["Travada"] and summary.question_waiting == 1
+        assert shown("pergunta_respondida", "InHire") == ["InHire respondida"] and summary.inhire_question_answered == 1
+        assert shown("pergunta_esperando", "InHire") == ["InHire travada"] and summary.inhire_question_waiting == 1

@@ -32,7 +32,7 @@ Itens marcados com **(testado)** foram reproduzidos; os outros problemas vieram 
 - [x] Acompanhar o retorno das empresas (em análise, entrevista, recusa, proposta), com data e anotações.
 - [x] Estatísticas: envios por semana, taxa de resposta por busca, área e plataforma, e motivos mais comuns de vaga ignorada.
 - [x] Termos mais pedidos que faltam no CV, somando as vagas do banco, para orientar os estudos e a revisão do glossário.
-- [ ] Repetir só as vagas pendentes cujas perguntas já têm resposta, em vez de reabrir todas.
+- [x] Repetir só as vagas pendentes cujas perguntas já têm resposta, em vez de reabrir todas.
 - [ ] Rever, editar e apagar respostas pelo painel; esconder da lista a pergunta já respondida que espera nova tentativa.
 - [ ] Escolher se o robô mantém ou desmarca "Seguir a empresa" (hoje fica como o LinkedIn deixou).
 
@@ -45,7 +45,7 @@ Itens marcados com **(testado)** foram reproduzidos; os outros problemas vieram 
 - [ ] Aceitar inglês na entrevista, para quem também quer vagas em inglês.
 - [ ] Modelos prontos de `termos.json` para outras profissões.
 - [ ] Prévia do CV no painel depois de importar o perfil, antes da primeira busca.
-- [ ] Limite de vagas e confirmação no botão "Tentar de novo as vagas que travaram em pergunta", que hoje envia a fila inteira.
+- [ ] Limite de vagas e confirmação no botão "Tentar de novo as vagas com perguntas já respondidas", que hoje envia a fila inteira.
 - [ ] Conferir antes de rodar se o perfil, o login e o navegador do PDF estão prontos, mostrando no painel o que falta.
 - [ ] Avisar no painel quando houver versão nova.
 - [ ] Traduzir para português simples os erros de `config.json` e `termos.json`, que hoje aparecem no formato do Pydantic.

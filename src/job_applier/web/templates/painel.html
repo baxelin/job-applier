@@ -1,6 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Painel · job-applier{% endblock %}
 {% macro job_link(job, url) %}{% set link = url | web_link %}{% if link %}<a href="{{ link }}" target="_blank" rel="noopener">{{ job.company }}: {{ job.title }}</a>{% else %}{{ job.company }}: {{ job.title }}{% endif %}{% endmacro %}
+{% macro retry_split(answered, waiting, where, how) %}
+      <ul>
+        <li>{% if answered %}<a href="/vagas?situacao=pergunta_respondida&amp;onde={{ where }}">{{ answered }} já com resposta</a>: <a href="/executar">{{ how }}</a>{% else %}0 já com resposta{% endif %}</li>
+        <li>{% if waiting %}<a href="/vagas?situacao=pergunta_esperando&amp;onde={{ where }}">{{ waiting }} esperando a sua resposta</a>{% else %}0 esperando a sua resposta{% endif %}</li>
+      </ul>{% endmacro %}
 {% block content %}
 <h1>Painel de {{ summary.day.strftime("%d/%m/%Y") }}</h1>
 
@@ -32,8 +37,8 @@
     {% if summary.ready_to_send %}<li>{{ summary.ready_to_send }} prontas para enviar: <a href="/vagas?situacao=prontas_para_enviar">ver as vagas</a></li>{% endif %}
     {% if summary.manual_pending %}<li>{{ summary.manual_pending }} para você se candidatar: <a href="/vagas?situacao=pendente_aplicar_manualmente&amp;onde=fora_da_inhire">abrir a lista, com o link e o CV de cada uma</a></li>{% endif %}
     {% if summary.inhire_pending %}<li>{{ summary.inhire_pending }} na InHire: <a href="/executar">o robô preenche e você anexa o CV e envia</a> · <a href="/vagas?situacao=pendente_aplicar_manualmente&amp;onde=InHire">ver as vagas</a></li>{% endif %}
-    {% if summary.question_pending %}<li>{{ summary.question_pending }} travadas por pergunta: <a href="/perguntas">responder as perguntas</a> · <a href="/vagas?situacao=pendente_pergunta&amp;onde=fora_da_inhire">ver as vagas</a></li>{% endif %}
-    {% if summary.inhire_question_pending %}<li>{{ summary.inhire_question_pending }} da InHire travadas por pergunta: <a href="/perguntas">responda</a> e use o botão da InHire de novo · <a href="/vagas?situacao=pendente_pergunta&amp;onde=InHire">ver as vagas</a></li>{% endif %}
+    {% if summary.question_pending %}<li>{{ summary.question_pending }} travadas por pergunta: <a href="/perguntas">responder as perguntas</a> · <a href="/vagas?situacao=pendente_pergunta&amp;onde=fora_da_inhire">ver as vagas</a>{{ retry_split(summary.question_answered, summary.question_waiting, "fora_da_inhire", "use o botão de tentar de novo") }}</li>{% endif %}
+    {% if summary.inhire_question_pending %}<li>{{ summary.inhire_question_pending }} da InHire travadas por pergunta: <a href="/perguntas">responder as perguntas</a> · <a href="/vagas?situacao=pendente_pergunta&amp;onde=InHire">ver as vagas</a>{{ retry_split(summary.inhire_question_answered, summary.inhire_question_waiting, "InHire", "use o botão da InHire") }}</li>{% endif %}
     {% if summary.to_check %}<li>{{ summary.to_check | length }} sem botão de candidatura reconhecido: conferir no LinkedIn como se candidatar (o robô não tenta) · <a href="/vagas?situacao=conferir_candidatura">ver as vagas</a>
       <ul>{% for item in summary.to_check %}<li>{{ job_link(item, item.url) }}</li>{% endfor %}</ul></li>{% endif %}
     {% if summary.unconfirmed %}<li>{{ summary.unconfirmed | length }} com envio sem confirmação: conferir no site se a candidatura foi enviada (o robô não repete) · <a href="/vagas?situacao=envio_iniciado">ver as vagas</a>

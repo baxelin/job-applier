@@ -42,6 +42,7 @@ class JobApplication(StrictModel):
     marking é a marcação da pessoa que ainda vale: some quando o robô muda a vaga depois. Fica em outra tabela, e
     só ApplicationRepository.list_all a preenche. O mesmo vale para response, o retorno mais recente da empresa,
     para response_stages, os de todo o histórico, e para searches, as buscas que encontraram a vaga (a primeira antes).
+    can_be_retried diz se uma vaga pendente de pergunta já tem todas as respostas; só PendingJobs o preenche.
     """
 
     id: int | None = None
@@ -71,6 +72,7 @@ class JobApplication(StrictModel):
     response: CompanyResponse | None = None
     response_stages: tuple[ResponseStage, ...] = ()
     searches: tuple[str, ...] = ()
+    can_be_retried: bool = False
 
     @property
     def version(self) -> str:
@@ -152,6 +154,7 @@ class UnknownQuestion(StrictModel):
     last_seen_at: datetime
     field_kind: FieldKind | None = None
     options: tuple[str, ...] = ()
+    max_length: int | None = None
 
     @property
     def is_choice(self) -> bool:
@@ -175,7 +178,7 @@ class UnknownQuestion(StrictModel):
     def blocks_a_job(self) -> bool:
         """A última vaga em que apareceu continua pendente por ela, na tentativa mais recente da vaga.
 
-        Uma pergunta de tentativa anterior, respondida por regra nova, não trava mais nada.
+        As outras vagas que ela trava só PendingJobs conhece. Uma pergunta de tentativa anterior, respondida por regra nova, não trava mais nada.
         """
         return (
             self.last_status is ApplicationStatus.UNKNOWN_QUESTION_PENDING

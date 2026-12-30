@@ -2,9 +2,12 @@ from datetime import datetime
 
 import pytest
 
+from job_applier.answering.form_answerer import FormAnswerer
 from job_applier.models.job_application import JobApplication
 from job_applier.storage.application_repository import SqliteApplicationRepository
+from job_applier.storage.blocking_question_repository import SqliteBlockingQuestionRepository
 from job_applier.storage.database import Database
+from job_applier.storage.pending_jobs import PendingJobs
 from job_applier.storage.unknown_question_repository import SqliteUnknownQuestionRepository
 
 MOMENT = datetime(2026, 10, 29, 10, 30)
@@ -43,3 +46,12 @@ def applications(database) -> SqliteApplicationRepository:
 @pytest.fixture
 def questions(database) -> SqliteUnknownQuestionRepository:
     return SqliteUnknownQuestionRepository(database)
+
+
+@pytest.fixture
+def pending_jobs(database, example_base_data) -> PendingJobs:
+    data = example_base_data
+    return PendingJobs(
+        SqliteBlockingQuestionRepository(database),
+        lambda: FormAnswerer(data.answer_book, data.resume, data.glossary),
+    )

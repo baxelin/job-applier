@@ -36,8 +36,8 @@ def save(applications, job_id: str, created_at: datetime = TODAY, **changes):
 
 
 @pytest.fixture
-def builder(applications, questions, database) -> DailySummaryBuilder:
-    return DailySummaryBuilder(applications, questions, SqliteCompanyResponseRepository(database))
+def builder(applications, questions, database, pending_jobs) -> DailySummaryBuilder:
+    return DailySummaryBuilder(applications, questions, SqliteCompanyResponseRepository(database), pending_jobs)
 
 
 class TestDailySummaryBuilder:

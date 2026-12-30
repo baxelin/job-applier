@@ -112,7 +112,9 @@ class CommandRunner:
     ACTIONS = (
         RunnableAction("buscar-e-aplicar", "Buscar vagas e se candidatar", ("buscar-e-aplicar",), limited=True),
         RunnableAction(
-            "repetir-pendentes", "Tentar de novo as vagas que travaram em pergunta", ("aplicar", "--repetir-pendentes")
+            "repetir-pendentes",
+            "Tentar de novo as vagas com perguntas já respondidas",
+            ("aplicar", "--repetir-pendentes"),
         ),
         RunnableAction("buscar", "Só buscar vagas (sem se candidatar)", ("buscar",), limited=True),
         RunnableAction(

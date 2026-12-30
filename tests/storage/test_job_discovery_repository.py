@@ -62,7 +62,7 @@ class TestMigration:
         with Database(path).connect() as connection:
             after = self._schema(connection)
 
-        assert set(after) - set(before) == {"job_searches", "skipped_cards"}
+        assert set(after) - set(before) == {"job_searches", "skipped_cards", "blocking_questions"}
         assert {name: after[name] for name in before} == before
 
     @staticmethod

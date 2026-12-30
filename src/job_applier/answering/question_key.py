@@ -15,6 +15,11 @@ class QuestionKey:
         """Com acentos, para gravar como padrão no respostas.json."""
         return " ".join(question.split()).casefold().rstrip(cls._ENDING)
 
+    @staticmethod
+    def recorded(question: str) -> str:
+        """A chave das perguntas guardadas no banco: sem acentos, mas com a pontuação do fim."""
+        return TextNormalizer.normalize(" ".join(question.split()))
+
     @classmethod
     def of(cls, question: str) -> str:
         """Sem acentos, para comparar."""

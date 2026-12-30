@@ -24,18 +24,19 @@ from job_applier.web.answer_book_editor import AnswerBookEditor
 from job_applier.web.command_runner import RunnerError, RunProgress
 from job_applier.web.web_app import WebApp
 from tests.cover_letter.conftest import exporter, letters, make_letters  # noqa: F401 (fixtures)
-from tests.storage.conftest import applications, database, questions  # noqa: F401 (fixtures)
+from tests.storage.conftest import applications, database, pending_jobs, questions  # noqa: F401 (fixtures)
 
 TODAY = date(2026, 12, 15)
 
 
 def question(
-    text: str, company: str = "Empresa X", kind: FieldKind | None = None, options: tuple[str, ...] = ()
+    text: str, company: str = "Empresa X", kind: FieldKind | None = None, options: tuple[str, ...] = (),
+    max_length: int | None = None,
 ) -> UnknownQuestion:
     moment = datetime(2026, 12, 15, 10)
     return UnknownQuestion(
         question=text, occurrences=2, last_company=company, last_title="Analista de RH", first_seen_at=moment,
-        last_seen_at=moment, field_kind=kind, options=options,
+        last_seen_at=moment, field_kind=kind, options=options, max_length=max_length,
     )
 
 
@@ -57,7 +58,8 @@ class FakeSummaryBuilder:
     def build(self, day: date) -> DailySummary:
         return DailySummary(
             day=day, sent=(), seen=5, skipped=2, ready_to_send=1, manual_pending=self._manual_pending, inhire_pending=self._inhire_pending,
-            inhire_question_pending=0, to_check=self._to_check, question_pending=len(self._questions),
+            inhire_question_pending=0, to_check=self._to_check, question_pending=len(self._questions), question_answered=0,
+            inhire_question_answered=0,
             unconfirmed=self._unconfirmed, failed=self._failed, open_questions=self._questions,
             without_response=self._without_response, responses={ResponseStage.INTERVIEW: self._interviews},
             responses_of_the_day=(),
@@ -134,7 +136,9 @@ def answers_path(tmp_path, answer_book_data):
 
 
 @pytest.fixture
-def make_app(answers_path, example_base_data, runner, onboarding, letters, applications, database, tmp_path):  # noqa: F811
+def make_app(
+    answers_path, example_base_data, runner, onboarding, letters, applications, database, pending_jobs, tmp_path,
+):  # noqa: F811
     default_letters = letters
 
     def make(
@@ -158,6 +162,7 @@ def make_app(answers_path, example_base_data, runner, onboarding, letters, appli
             CompanyResponses(SqliteCompanyResponseRepository(database), applications, report, now=now),
             StatisticsBuilder(applications, SqliteJobDiscoveryRepository(database)),
             StudyGuideBuilder(applications, loader),
+            pending_jobs,
             today=lambda: TODAY,
         )
 

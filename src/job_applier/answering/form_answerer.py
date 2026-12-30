@@ -80,6 +80,11 @@ class FormAnswerer:
             return self._choice(field, candidates)
         return self._text(field, candidates[0])
 
+    def has_direct_answer(self, question: str) -> bool:
+        """Se a pergunta inteira tem uma resposta gravada (null não conta)."""
+        direct = self._direct_answers.get(QuestionKey.of(question))
+        return direct is not None and direct.answer is not None
+
     def _candidates(self, field: FormField, application: JobApplication) -> list[str]:
         """Respostas possíveis, primeiro no idioma da vaga; opções podem vir no outro idioma.
 

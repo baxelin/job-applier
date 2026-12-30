@@ -10,7 +10,7 @@ from job_applier.config.base_data_loader import BaseDataLoader
 from job_applier.config.json_model_loader import DataFileError
 from job_applier.cover_letter.cover_letters import CoverLetters
 from job_applier.models.application_labels import ApplicationLabels
-from job_applier.models.form_field import FieldKind
+from job_applier.models.job_application import UnknownQuestion
 from job_applier.onboarding.onboarding import Onboarding
 from job_applier.onboarding.resume_builder import ProfileError
 from job_applier.reporting.daily_summary import DailySummaryBuilder
@@ -21,6 +21,7 @@ from job_applier.storage.application_repository import ApplicationRepository
 from job_applier.storage.company_responses import CompanyResponses
 from job_applier.storage.database_backups import DatabaseUpdateError
 from job_applier.storage.job_marker import JobMarker
+from job_applier.storage.pending_jobs import PendingJobs
 from job_applier.storage.saved_job_search import SavedJobSearch
 from job_applier.web.answer_book_editor import AnswerBookEditError, AnswerBookEditor
 from job_applier.web.command_runner import CommandRunner, RunnerError
@@ -60,6 +61,7 @@ class WebApp:
         company_responses: CompanyResponses,
         statistics: StatisticsBuilder,
         study_guide: StudyGuideBuilder,
+        pending_jobs: PendingJobs,
         today: Callable[[], date] = date.today,
     ) -> None:
         self._data_folder = data_folder
@@ -87,7 +89,7 @@ class WebApp:
         self._router.get("/estilo.css", self._stylesheet)
         CoverLetterPages(cover_letters, saved_jobs, self._page_with_menu).register(self._router)
         JobPages(
-            applications, saved_resumes, base_data_loader, study_guide, self._page_with_menu, today
+            applications, saved_resumes, base_data_loader, study_guide, pending_jobs, self._page_with_menu, today
         ).register(self._router)
         StatisticsPages(statistics, base_data_loader, self._page_with_menu, today).register(self._router)
         StudyPages(study_guide, base_data_loader, self._page_with_menu).register(self._router)
@@ -120,7 +122,13 @@ class WebApp:
     def _answer_question(self, request: Request) -> Response:
         question = request.form.get("question", "")
         try:
-            self._answer_editor.add(question, request.form.get("answer", ""), self._field_kind(question))
+            pending = self._pending_question(question)
+            self._answer_editor.add(
+                question,
+                request.form.get("answer", ""),
+                pending.field_kind if pending else None,
+                pending.max_length if pending else None,
+            )
         except AnswerBookEditError as error:
             return Response.redirect(f"/perguntas?{urlencode({'erro': str(error), 'pergunta': question})}")
         except FileNotFoundError:
@@ -128,10 +136,10 @@ class WebApp:
             return Response.redirect(f"/perguntas?{urlencode({'erro': message, 'pergunta': question})}")
         return Response.redirect(f"/perguntas?{urlencode({'salva': question})}")
 
-    def _field_kind(self, question: str) -> FieldKind | None:
-        """Tipo do campo em que a pergunta apareceu; None quando ela já não está pendente."""
+    def _pending_question(self, question: str) -> UnknownQuestion | None:
+        """O que se sabe do campo em que a pergunta apareceu; None quando ela já não está pendente."""
         pending = self._summary_builder.build(self._today()).open_questions
-        return next((item.field_kind for item in pending if item.question == question), None)
+        return next((item for item in pending if item.question == question), None)
 
     def _profile_page(self, request: Request) -> Response:
         return self._render_profile_page(imported=request.query.get("importado") == "1")

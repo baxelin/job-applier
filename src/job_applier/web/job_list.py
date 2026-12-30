@@ -29,12 +29,17 @@ class Situations:
     EVERY = Situation("todas", "Todas", lambda job: True)
     READY = Situation("prontas_para_enviar", "Prontas para enviar", lambda job: job.is_ready_to_send)
     DISCARDED = Situation("descartada", ApplicationLabels.DISCARDED, lambda job: job.is_discarded)
+    ANSWERED = Situation("pergunta_respondida", ApplicationLabels.ANSWERED, lambda job: job.can_be_retried)
+    WAITING_ANSWER = Situation(
+        "pergunta_esperando", ApplicationLabels.WAITING_ANSWER,
+        lambda job: job.status is ApplicationStatus.UNKNOWN_QUESTION_PENDING and not job.can_be_retried,
+    )
     TO_CHECK = Situation("conferir_candidatura", ApplicationLabels.APPLY_CHECK, lambda job: job.needs_apply_check)
 
     @classmethod
     def all(cls) -> tuple[Situation, ...]:
         statuses = (cls._with_status(status, label) for status, label in ApplicationLabels.STATUS.items())
-        return (cls.DEFAULT, cls.EVERY, cls.READY, cls.TO_CHECK, *statuses, cls.DISCARDED)
+        return (cls.DEFAULT, cls.EVERY, cls.READY, cls.TO_CHECK, *statuses, cls.ANSWERED, cls.WAITING_ANSWER, cls.DISCARDED)
 
     @classmethod
     def by_id(cls, situation_id: str) -> Situation:

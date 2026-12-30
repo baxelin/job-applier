@@ -32,6 +32,8 @@ class ApplicationLabels:
         ResponseStage.REJECTED: "Recusa",
     }
     APPLY_CHECK = "Conferir como se candidatar"
+    ANSWERED = "Pergunta já respondida – pode tentar de novo"
+    WAITING_ANSWER = "Esperando a sua resposta"
     DISCARDED = "Descartada por você"
 
     @classmethod

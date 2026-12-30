@@ -55,12 +55,14 @@ from job_applier.storage.application_tracker import ApplicationTracker
 from job_applier.storage.database import Database
 from job_applier.storage.database_backups import DatabaseUpdateError
 from job_applier.storage.excel_report_writer import ExcelReportWriter
+from job_applier.storage.blocking_question_repository import SqliteBlockingQuestionRepository
 from job_applier.storage.company_response_repository import SqliteCompanyResponseRepository
 from job_applier.storage.company_responses import CompanyResponses
 from job_applier.storage.job_discovery_repository import SqliteJobDiscoveryRepository
 from job_applier.storage.job_marker import JobMarker
 from job_applier.storage.job_marking_repository import SqliteJobMarkingRepository
 from job_applier.storage.saved_job_search import SavedJobSearch
+from job_applier.storage.pending_jobs import PendingJobs, RetryScope
 from job_applier.storage.report_refresher import ReportRefresher
 from job_applier.storage.scan_run_repository import SqliteScanRunRepository
 from job_applier.storage.search_progress_repository import SqliteSearchProgressRepository
@@ -150,13 +152,13 @@ class CommandLine:
             case "buscar":
                 return self._then_report(self._scan_command(parsed.max_jobs).run())
             case "ensaiar":
-                return self._then_report(self._rehearsal_command(parsed.max_jobs, parsed.retry_pending).run())
+                return self._then_report(self._rehearsal_command(parsed.max_jobs, parsed.retry).run())
             case "aplicar":
-                return self._then_report(self._submission_command(parsed.max_jobs, parsed.retry_pending).run())
+                return self._then_report(self._submission_command(parsed.max_jobs, parsed.retry).run())
             case "buscar-e-aplicar":
                 return self._then_report(self._search_and_apply_command(parsed.max_jobs).run())
             case "inhire":
-                return self._then_report(self._inhire_command(parsed.max_jobs, parsed.rehearsal).run())
+                return self._then_report(self._inhire_command(parsed.max_jobs, parsed.rehearsal, parsed.retry).run())
             case "regressao":
                 return self._regression_command().run(parsed.action, parsed.name)
             case "entrevista":
@@ -195,21 +197,16 @@ class CommandLine:
         rehearsal.add_argument(
             "--max-vagas", dest="max_jobs", type=int, default=20, help="Quantas vagas ensaiar (padrão: 20)."
         )
-        rehearsal.add_argument(
-            "--repetir-pendentes",
-            dest="retry_pending",
-            action="store_true",
-            help="Depois das vagas novas, tenta de novo as pendentes de pergunta e as com erro.",
+        CommandLine._add_retry_options(
+            rehearsal, "Depois das vagas novas, tenta de novo as com erro e as que já têm resposta para as perguntas."
         )
         submission = commands.add_parser(
             "aplicar", help="Envia as candidaturas simplificadas, até o limite diário de envios do config.json."
         )
         submission.add_argument("--max-vagas", dest="max_jobs", type=int, help="Abre no máximo N vagas.")
-        submission.add_argument(
-            "--repetir-pendentes",
-            dest="retry_pending",
-            action="store_true",
-            help="Depois das vagas novas, tenta de novo as pendentes de pergunta (nunca as com erro).",
+        CommandLine._add_retry_options(
+            submission,
+            "Depois das vagas novas, tenta de novo as que já têm resposta para as perguntas (nunca as com erro).",
         )
         search_and_apply = commands.add_parser(
             "buscar-e-aplicar",
@@ -224,6 +221,10 @@ class CommandLine:
         )
         inhire.add_argument(
             "--ensaio", dest="rehearsal", action="store_true", help="Só preenche e guarda o print, sem janela e sem envio."
+        )
+        inhire.add_argument(
+            "--repetir-todas", dest="retry", action="store_const", const=RetryScope.ALL, default=RetryScope.ANSWERED,
+            help="Inclui também as vagas com pergunta ainda sem resposta.",
         )
         regression = commands.add_parser(
             "regressao", help="Grava ou compara a foto dos CVs e respostas gerados com as vagas salvas em data/."
@@ -243,6 +244,18 @@ class CommandLine:
             help=f"Porta local (padrão: {LocalWebServer.DEFAULT_PORT} ou, se estiver ocupada, uma livre).",
         )
         return parser
+
+    @staticmethod
+    def _add_retry_options(command: argparse.ArgumentParser, answered_help: str) -> None:
+        options = command.add_mutually_exclusive_group()
+        options.add_argument(
+            "--repetir-pendentes", dest="retry", action="store_const", const=RetryScope.ANSWERED, help=answered_help
+        )
+        options.add_argument(
+            "--repetir-todas", dest="retry", action="store_const", const=RetryScope.ALL,
+            help="O mesmo, com todas as pendentes de pergunta, inclusive as que ainda não têm resposta.",
+        )
+        command.set_defaults(retry=RetryScope.NONE)
 
     def _then_report(self, exit_code: int) -> int:
         """Depois de cada execução no navegador, o resumo do dia aparece no terminal."""
@@ -277,6 +290,7 @@ class CommandLine:
             CompanyResponses(self._company_responses(), applications, report),
             StatisticsBuilder(applications, self._discoveries()),
             StudyGuideBuilder(applications, self._base_data_loader()),
+            self._pending_jobs(),
         )
 
         def open_server() -> LocalWebServer:
@@ -317,7 +331,17 @@ class CommandLine:
             SqliteApplicationRepository(self._database),
             SqliteUnknownQuestionRepository(self._database),
             self._company_responses(),
+            self._pending_jobs(),
         )
+
+    def _pending_jobs(self) -> PendingJobs:
+        return PendingJobs(
+            SqliteBlockingQuestionRepository(self._database),
+            lambda: self._form_answerer(self._base_data_loader().load()),
+        )
+
+    def _retry_filter(self, scope: RetryScope) -> Callable[[list[JobApplication]], list[JobApplication]]:
+        return list if scope is RetryScope.ALL else self._pending_jobs().without_unanswered
 
     def _generate_resumes_command(self) -> GenerateResumesCommand:
         return GenerateResumesCommand(self._base_data_loader(), self._resume_generator, self._tracker())
@@ -374,25 +398,27 @@ class CommandLine:
             discoveries=self._discoveries(),
         )
 
-    def _rehearsal_command(self, max_jobs: int, retry_pending: bool) -> ScanCommand[LinkedInBrowser]:
+    def _rehearsal_command(self, max_jobs: int, retry: RetryScope) -> ScanCommand[LinkedInBrowser]:
         return self._easy_apply_command(
             "ensaios",
             lambda parts, settings: EasyApplyRehearsal(
                 *parts,
                 max_jobs=max_jobs,
-                retry_pending=retry_pending,
+                retry_pending=retry is not RetryScope.NONE,
+                only_retryable=self._retry_filter(retry),
                 location_policy=self._location_policy(settings),
             ),
         )
 
-    def _submission_command(self, max_jobs: int | None, retry_pending: bool) -> ScanCommand[LinkedInBrowser]:
+    def _submission_command(self, max_jobs: int | None, retry: RetryScope) -> ScanCommand[LinkedInBrowser]:
         return self._easy_apply_command(
             "envios",
             lambda parts, settings: EasyApplySubmission(
                 *parts,
                 max_jobs=max_jobs,
                 daily_limit=settings.daily_submission_limit,
-                retry_pending=retry_pending,
+                retry_pending=retry is not RetryScope.NONE,
+                only_retryable=self._retry_filter(retry),
                 location_policy=self._location_policy(settings),
             ),
         )
@@ -423,7 +449,7 @@ class CommandLine:
             base_data.settings.scan.max_consecutive_extraction_errors,
         )
 
-    def _inhire_command(self, max_jobs: int, rehearsal: bool) -> ScanCommand[InHireBrowser]:
+    def _inhire_command(self, max_jobs: int, rehearsal: bool, retry: RetryScope) -> ScanCommand[InHireBrowser]:
         """No ensaio o Firefox roda sem janela, para ninguém enviar sem querer."""
         tracker = self._tracker()
         kind = InHireRehearsal if rehearsal else InHireAssistance
@@ -442,6 +468,7 @@ class CommandLine:
                 evidence_dir=self._data_dir / ("ensaios" if rehearsal else "envios"),
                 max_consecutive_failures=base_data.settings.scan.max_consecutive_extraction_errors,
                 max_jobs=max_jobs,
+                only_retryable=self._retry_filter(retry),
                 **options,
             )
 
@@ -495,6 +522,7 @@ class CommandLine:
         return ApplicationTracker(
             SqliteApplicationRepository(self._database),
             SqliteUnknownQuestionRepository(self._database),
+            SqliteBlockingQuestionRepository(self._database),
             SqliteScanRunRepository(self._database),
             self._company_responses(),
             ExcelReportWriter(self._data_dir / "candidaturas.xlsx", self._project_root),

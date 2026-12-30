@@ -7,8 +7,10 @@ from job_applier.models.job_application import ApplicationStatus, JobApplication
 from job_applier.models.job_posting import ApplyType, JobPosting
 from job_applier.resume.resume_generator import GeneratedResume, JobEvaluation
 from job_applier.storage.application_repository import ApplicationRepository
+from job_applier.storage.blocking_question_repository import BlockingQuestionRepository
 from job_applier.storage.company_response_repository import CompanyResponseRepository
 from job_applier.storage.excel_report_writer import ExcelReportWriter
+from job_applier.storage.pending_question_notes import PendingQuestionNotes
 from job_applier.storage.scan_run_repository import ScanRunRepository
 from job_applier.storage.unknown_question_repository import UnknownQuestionRepository
 
@@ -25,12 +27,11 @@ class ApplicationTracker:
         "candidatou. O robô não tenta esta vaga."
     )
 
-    _ATTEMPT_LABEL = "[Última tentativa]"
-
     def __init__(
         self,
         applications: ApplicationRepository,
         questions: UnknownQuestionRepository,
+        blocking: BlockingQuestionRepository,
         runs: ScanRunRepository,
         responses: CompanyResponseRepository,
         report: ExcelReportWriter,
@@ -39,6 +40,7 @@ class ApplicationTracker:
     ) -> None:
         self._applications = applications
         self._questions = questions
+        self._blocking = blocking
         self._runs = runs
         self._responses = responses
         self._report = report
@@ -67,13 +69,14 @@ class ApplicationTracker:
         tentativa (as de tentativas anteriores podem já ter sido respondidas por regras novas).
         """
         moment = self._moment()
+        self._blocking.replace(application.id, fields, moment)
         for field in fields:
             options = [option.label for option in field.options]
             self._questions.register(field.question, application.id, moment, field.kind, options)
         self._applications.update_status(
             application.job_key,
             ApplicationStatus.UNKNOWN_QUESTION_PENDING,
-            f"Sem resposta para: {' | '.join(field.question for field in fields)}",
+            PendingQuestionNotes.write([field.question for field in fields]),
             moment,
         )
 
@@ -111,8 +114,8 @@ class ApplicationTracker:
         A data da última mudança fica como está: é por ela que o resumo do dia sabe quais perguntas ainda travam a
         vaga. A anotação vai depois do que já havia e troca a da tentativa anterior, para não crescer sem fim.
         """
-        previous = (application.notes or "").partition(self._ATTEMPT_LABEL)[0].strip()
-        attempt = f"{self._ATTEMPT_LABEL} {self._moment():%d/%m/%Y %H:%M}: {reason}"
+        previous = (application.notes or "").partition(PendingQuestionNotes.ATTEMPT_LABEL)[0].strip()
+        attempt = f"{PendingQuestionNotes.ATTEMPT_LABEL} {self._moment():%d/%m/%Y %H:%M}: {reason}"
         self._applications.update_notes(application.job_key, f"{previous} {attempt}".strip())
 
     def record_restored_resume(self, application: JobApplication, path: Path) -> JobApplication:

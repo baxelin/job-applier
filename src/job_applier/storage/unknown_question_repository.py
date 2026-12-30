@@ -4,7 +4,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from datetime import datetime
 
-from job_applier.matching.text_normalizer import TextNormalizer
+from job_applier.answering.question_key import QuestionKey
 from job_applier.models.form_field import FieldKind
 from job_applier.models.job_application import UnknownQuestion
 from job_applier.storage.database import Database
@@ -60,7 +60,7 @@ class SqliteUnknownQuestionRepository(UnknownQuestionRepository):
                     options = excluded.options
                 """,
                 {
-                    "key": TextNormalizer.normalize(text),
+                    "key": QuestionKey.recorded(text),
                     "question": text,
                     "application_id": application_id,
                     "seen_at": seen_at.isoformat(),

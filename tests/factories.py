@@ -6,6 +6,7 @@ from pathlib import Path
 from job_applier.models.form_field import FieldKind, FormField
 from job_applier.storage.application_repository import SqliteApplicationRepository
 from job_applier.storage.application_tracker import ApplicationTracker
+from job_applier.storage.blocking_question_repository import SqliteBlockingQuestionRepository
 from job_applier.storage.company_response_repository import SqliteCompanyResponseRepository
 from job_applier.storage.database import Database
 from job_applier.storage.excel_report_writer import ExcelReportWriter
@@ -27,6 +28,7 @@ def tracker_for(project_root: Path, now: Callable[[], datetime] = datetime.now) 
     return ApplicationTracker(
         SqliteApplicationRepository(database),
         SqliteUnknownQuestionRepository(database),
+        SqliteBlockingQuestionRepository(database),
         SqliteScanRunRepository(database),
         SqliteCompanyResponseRepository(database),
         ExcelReportWriter(project_root / "data" / "candidaturas.xlsx", project_root),

@@ -58,6 +58,7 @@ class InHireRun(ABC):
         max_jobs: int | None = None,
         now: Callable[[], datetime] = datetime.now,
         sleep: Callable[[float], None] = time.sleep,
+        only_retryable: Callable[[list[JobApplication]], list[JobApplication]] = list,
     ) -> None:
         self._browser = browser
         self._answerer = answerer
@@ -71,6 +72,7 @@ class InHireRun(ABC):
         self._max_jobs = max_jobs
         self._now = now
         self._sleep = sleep
+        self._only_retryable = only_retryable
         self._guard = InHireGuard()
         self._tally: Counter[str] = Counter()
         self._consecutive_failures = 0
@@ -87,7 +89,7 @@ class InHireRun(ABC):
         """O que fazer com a página preenchida; left são as perguntas que ficaram para a pessoa."""
 
     def run(self) -> ScanResult:
-        jobs = self._applications.list_ready_for_inhire()[: self._max_jobs]
+        jobs = self._jobs()
         try:
             for position, application in enumerate(jobs, start=1):
                 self._process(application)
@@ -101,6 +103,9 @@ class InHireRun(ABC):
         return self._result(
             ScanStatus.COMPLETED, "Vagas da InHire percorridas." if jobs else "Nenhuma vaga da InHire esperando."
         )
+
+    def _jobs(self) -> list[JobApplication]:
+        return self._only_retryable(self._applications.list_ready_for_inhire())[: self._max_jobs]
 
     def stopped(self, reason: str) -> ScanResult:
         return self._result(ScanStatus.STOPPED, reason)

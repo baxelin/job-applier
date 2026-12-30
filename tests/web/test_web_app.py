@@ -115,6 +115,19 @@ class TestQuestions:
         assert "só aceita número" in redirect_query(response)["erro"][0]
         assert answers_path.read_text(encoding="utf-8") == before
 
+    def test_an_answer_longer_than_the_field_is_refused_with_the_limit(self, make_app, answers_path):
+        before = answers_path.read_text(encoding="utf-8")
+        app = make_app(questions=(question("Nível de inglês?", kind=FieldKind.TEXT, max_length=20),))
+
+        page = html(app(Request("GET", "/perguntas")))
+        refused = app(Request("POST", "/perguntas", form={"question": "Nível de inglês?", "answer": "a" * 21}))
+
+        assert "até 20 caracteres" in page and 'maxlength="20"' in page
+        assert "até 20 caracteres" in redirect_query(refused)["erro"][0]
+        assert answers_path.read_text(encoding="utf-8") == before
+        accepted = app(Request("POST", "/perguntas", form={"question": "Nível de inglês?", "answer": "a" * 20}))
+        assert "salva" in redirect_query(accepted)
+
     def test_a_number_field_asks_only_for_the_number(self, make_app):
         app = make_app(questions=(question("Anos com Excel?", kind=FieldKind.NUMBER),))
 

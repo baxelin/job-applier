@@ -6,6 +6,7 @@ from job_applier.models.company_response import CompanyResponse, ResponseStage
 from job_applier.models.job_application import ApplicationStatus, JobApplication, UnknownQuestion
 from job_applier.storage.application_repository import ApplicationRepository
 from job_applier.storage.company_response_repository import CompanyResponseRepository
+from job_applier.storage.pending_jobs import PendingJobs
 from job_applier.storage.unknown_question_repository import UnknownQuestionRepository
 
 
@@ -22,13 +23,23 @@ class DailySummary:
     inhire_pending: int
     to_check: tuple[JobApplication, ...]
     question_pending: int
+    question_answered: int
     inhire_question_pending: int
+    inhire_question_answered: int
     unconfirmed: tuple[JobApplication, ...]
     failed: tuple[JobApplication, ...]
     open_questions: tuple[UnknownQuestion, ...]
     without_response: int
     responses: Mapping[ResponseStage, int]
     responses_of_the_day: tuple[tuple[JobApplication, CompanyResponse], ...]
+
+    @property
+    def question_waiting(self) -> int:
+        return self.question_pending - self.question_answered
+
+    @property
+    def inhire_question_waiting(self) -> int:
+        return self.inhire_question_pending - self.inhire_question_answered
 
     @property
     def with_resume(self) -> int:
@@ -48,13 +59,15 @@ class DailySummaryBuilder:
         applications: ApplicationRepository,
         questions: UnknownQuestionRepository,
         responses: CompanyResponseRepository,
+        pending_jobs: PendingJobs,
     ) -> None:
         self._applications = applications
         self._questions = questions
         self._responses = responses
+        self._pending_jobs = pending_jobs
 
     def build(self, day: date) -> DailySummary:
-        records = self._applications.list_all()
+        records = self._pending_jobs.with_answers_checked(self._applications.list_all())
         inhire = self._applications.list_ready_for_inhire()
         inhire_new = self._count(inhire, ApplicationStatus.MANUAL_APPLICATION_PENDING)
         inhire_with_question = self._count(inhire, ApplicationStatus.UNKNOWN_QUESTION_PENDING)
@@ -70,10 +83,12 @@ class DailySummaryBuilder:
             inhire_pending=inhire_new,
             to_check=to_check,
             question_pending=self._count(records, ApplicationStatus.UNKNOWN_QUESTION_PENDING) - inhire_with_question,
+            question_answered=sum(item.can_be_retried and not item.is_on_inhire for item in records),
             inhire_question_pending=inhire_with_question,
+            inhire_question_answered=sum(item.can_be_retried and item.is_on_inhire for item in records),
             unconfirmed=self._with_status(records, ApplicationStatus.SUBMISSION_STARTED),
             failed=self._with_status(records, ApplicationStatus.FAILED),
-            open_questions=tuple(question for question in self._questions.list_all() if question.blocks_a_job),
+            open_questions=self._pending_jobs.open_questions(self._questions.list_all(), records),
             without_response=sum(item.awaits_response for item in records),
             responses={
                 stage: sum(item.response is not None and item.response.stage is stage for item in records)

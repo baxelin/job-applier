@@ -24,8 +24,16 @@ class DailyReportText:
             (summary.ready_to_send, 'prontas para enviar: rode "aplicar"'),
             (summary.manual_pending, 'para você se candidatar (planilha, colunas "Link para aplicar" e "Link da vaga")'),
             (summary.inhire_pending, 'na InHire: rode "inhire", o robô preenche e você anexa o CV e envia'),
-            (summary.question_pending, 'pendentes de pergunta: depois de responder, rode "aplicar --repetir-pendentes"'),
-            (summary.inhire_question_pending, 'da InHire pendentes de pergunta: depois de responder, rode "inhire"'),
+            (
+                summary.question_pending,
+                f"pendentes de pergunta: {summary.question_answered} já com resposta "
+                f'(rode "aplicar --repetir-pendentes") e {summary.question_waiting} esperando a sua resposta',
+            ),
+            (
+                summary.inhire_question_pending,
+                f"da InHire pendentes de pergunta: {summary.inhire_question_answered} já com resposta "
+                f'(rode "inhire") e {summary.inhire_question_waiting} esperando a sua resposta',
+            ),
         ]
         waiting = [f"  - {count} {text}" for count, text in items if count]
         if summary.to_check:

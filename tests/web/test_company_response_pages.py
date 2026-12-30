@@ -182,7 +182,7 @@ class TestUndoingTheMarking:
 
 
 class TestFilterAndDashboard:
-    def test_the_lists_match_the_numbers(self, applications, questions, database, open_jobs, add, respond):  # noqa: F811
+    def test_the_lists_match_the_numbers(self, applications, questions, database, pending_jobs, open_jobs, add, respond):  # noqa: F811
         add(company="Nova")
         add(company="Calada", status=APPLIED)
         talking = add(company="Conversa", status=APPLIED)
@@ -191,7 +191,7 @@ class TestFilterAndDashboard:
         respond(closed)
         respond(closed, stage="recusa", day="2026-12-12")
         repository = SqliteCompanyResponseRepository(database)
-        summary = DailySummaryBuilder(applications, questions, repository).build(TODAY)
+        summary = DailySummaryBuilder(applications, questions, repository, pending_jobs).build(TODAY)
 
         def listed(**query) -> list[str]:
             return companies(open_jobs(**query))

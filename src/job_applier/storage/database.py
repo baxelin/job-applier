@@ -189,6 +189,19 @@ class Database:
             skipped_at TEXT NOT NULL
         );
         """,
+        # 14: perguntas da última tentativa de cada vaga pendente; unknown_questions só guarda a última vaga de cada uma
+        """
+        CREATE TABLE blocking_questions (
+            application_id INTEGER NOT NULL REFERENCES job_applications(id),
+            position INTEGER NOT NULL,
+            question TEXT NOT NULL,
+            field_kind TEXT NOT NULL,
+            options TEXT NOT NULL,
+            max_length INTEGER,
+            seen_at TEXT NOT NULL,
+            PRIMARY KEY (application_id, position)
+        );
+        """,
     )
 
     def __init__(self, path: Path, backups: DatabaseBackups | None = None) -> None:

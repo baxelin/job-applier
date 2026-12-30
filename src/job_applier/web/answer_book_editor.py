@@ -27,11 +27,13 @@ class AnswerBookEditor:
         self._path = path
         self._base_data_loader = base_data_loader
 
-    def add(self, question: str, answer: str, kind: FieldKind | None = None) -> None:
+    def add(
+        self, question: str, answer: str, kind: FieldKind | None = None, max_length: int | None = None
+    ) -> None:
         question, answer = " ".join(question.split()), answer.strip()
         if not answer:
             raise AnswerBookEditError("Escreva a resposta antes de salvar.")
-        self._ensure_usable(answer, kind)
+        self._ensure_usable(answer, kind, max_length)
         data = json.loads(self._path.read_text(encoding="utf-8-sig"))
         answers = data["answers"]
         try:
@@ -43,7 +45,7 @@ class AnswerBookEditor:
         TextFile(self._path).replace(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
 
     @staticmethod
-    def _ensure_usable(answer: str, kind: FieldKind | None) -> None:
+    def _ensure_usable(answer: str, kind: FieldKind | None, max_length: int | None) -> None:
         """Recusa a resposta que o robô descartaria ao preencher o formulário."""
         if kind is None:
             return
@@ -51,3 +53,7 @@ class AnswerBookEditor:
             raise AnswerBookEditError("O robô não preenche este tipo de campo: responda a pergunta direto no LinkedIn.")
         if not kind.accepts_text(answer):
             raise AnswerBookEditError("Este campo só aceita número: escreva só o número, como 3 ou 2.5.")
+        if max_length is not None and kind not in FieldKind.choices() and len(answer) > max_length:
+            raise AnswerBookEditError(
+                f"Este campo aceita até {max_length} caracteres, e a sua resposta tem {len(answer)}: escreva uma menor."
+            )

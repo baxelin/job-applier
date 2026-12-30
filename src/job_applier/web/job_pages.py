@@ -12,6 +12,7 @@ from job_applier.resume.resume_file_namer import ResumeFileNamer
 from job_applier.resume.resume_upload_file import MissingResumeError
 from job_applier.resume.saved_resumes import SavedResumes
 from job_applier.storage.application_repository import ApplicationRepository
+from job_applier.storage.pending_jobs import PendingJobs
 from job_applier.web.area_names import AreaNames
 from job_applier.web.company_response_pages import CompanyResponsePages
 from job_applier.web.http import Request, Response
@@ -32,6 +33,7 @@ class JobPages:
         resumes: SavedResumes,
         base_data_loader: BaseDataLoader,
         study_guide: StudyGuideBuilder,
+        pending_jobs: PendingJobs,
         render: Callable[..., Response],
         today: Callable[[], date],
     ) -> None:
@@ -39,6 +41,7 @@ class JobPages:
         self._resumes = resumes
         self._base_data_loader = base_data_loader
         self._study_guide = study_guide
+        self._pending_jobs = pending_jobs
         self._render = render
         self._today = today
         self._namer = ResumeFileNamer()
@@ -48,7 +51,8 @@ class JobPages:
         router.get("/vagas/cv", self._resume)
 
     def _list(self, request: Request) -> Response:
-        jobs, chosen = self._applications.list_all(), JobFilter.from_query(request.query)
+        jobs = self._pending_jobs.with_answers_checked(self._applications.list_all())
+        chosen = JobFilter.from_query(request.query)
         asking = self._study_guide.jobs_asking(chosen.study.term, chosen.study.word, chosen.study.area)
         return self._render(
             "vagas.html",

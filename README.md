@@ -126,7 +126,7 @@ Abra o `job-applier.exe`, vá em **Rodar** e escolha o que fazer. A janela do Fi
 | Botão | O que faz |
 | --- | --- |
 | **Buscar vagas e se candidatar** | Procura vagas novas, cria o currículo e envia as candidaturas simplificadas |
-| **Tentar de novo as vagas que travaram em pergunta** | Envia **toda a fila, sem limite de vagas**: as que já têm currículo e ainda não foram enviadas (inclusive as da "Só buscar") e as que esperavam uma resposta sua |
+| **Tentar de novo as vagas com perguntas já respondidas** | Envia **toda a fila, sem limite de vagas**: as que já têm currículo e ainda não foram enviadas (inclusive as da "Só buscar") e as travadas que já têm resposta para todas as perguntas |
 | **Só buscar vagas (sem se candidatar)** | Procura vagas e cria os currículos, sem enviar nada |
 | **Preencher vagas da InHire (você confere e envia)** | Abre as vagas da InHire e preenche o que sabe. [Você termina e envia](#preencher-vagas-da-inhire) |
 | **Ensaiar vagas da InHire (sem enviar)** | Faz o mesmo sem abrir a janela e guarda uma imagem em `data\ensaios`, para você ver como fica |
@@ -134,7 +134,7 @@ Abra o `job-applier.exe`, vá em **Rodar** e escolha o que fazer. A janela do Fi
 
 Depois de cada rodada, veja o que ficou para você:
 
-- **Perguntas pendentes:** responda uma vez e a resposta vale para as próximas vagas. Depois, use o botão de tentar de novo. Quando o campo só puder ser preenchido no LinkedIn, a tela avisa.
+- **Perguntas pendentes:** responda uma vez e a resposta vale para as próximas vagas. O **Painel** mostra quantas vagas travadas já têm todas as respostas e quantas ainda esperam por você; o botão de tentar de novo abre só as primeiras. Uma vaga pode travar outra vez se o formulário tiver uma pergunta nova mais adiante. Quando o campo tiver limite de caracteres, ou só puder ser preenchido no LinkedIn, a tela avisa.
 - **Vagas no site da empresa:** no **Painel**, clique em **abrir a lista**. Cada vaga traz o link do site e o currículo para baixar, já com o nome certo para enviar.
 
 ### Ver as suas vagas
@@ -220,7 +220,7 @@ A InHire é um site que muitas empresas usam para receber candidaturas. Ele não
 3. Na janela do Firefox, complete os campos, anexe o currículo, confira tudo e envie.
 4. Deixe a janela aberta até o site mostrar que a inscrição foi feita. O robô anota o envio e segue para a próxima vaga.
 
-Se você fechar a janela sem enviar, ou passar de 30 minutos, a vaga **sai da fila**: ela aparece no painel como envio sem confirmação, com o link, para você conferir ou terminar pelo seu navegador. Se a empresa fizer uma pergunta que o robô não sabe responder, ele não preenche nada: responda em **Perguntas pendentes** e clique no botão da InHire de novo.
+Se você fechar a janela sem enviar, ou passar de 30 minutos, a vaga **sai da fila**: ela aparece no painel como envio sem confirmação, com o link, para você conferir ou terminar pelo seu navegador. Se a empresa fizer uma pergunta que o robô não sabe responder, ele não preenche nada: responda em **Perguntas pendentes** e clique no botão da InHire de novo. A vaga só volta quando todas as perguntas dela tiverem resposta.
 
 ### Fazer uma carta de apresentação
 
@@ -377,10 +377,10 @@ Prefixo no Docker: `docker compose run --rm --service-ports app python -m job_ap
 | `validar` | Verifica o navegador e valida os dados (padrão) |
 | `login` | Abre o LinkedIn para o login manual |
 | `buscar [--max-vagas N]` | Busca vagas e gera os currículos |
-| `ensaiar [--max-vagas N] [--repetir-pendentes]` | Preenche os formulários e descarta antes de enviar (padrão: 20 vagas) |
-| `aplicar [--max-vagas N] [--repetir-pendentes]` | **Envia** as candidaturas da fila |
+| `ensaiar [--max-vagas N] [--repetir-pendentes \| --repetir-todas]` | Preenche os formulários e descarta antes de enviar (padrão: 20 vagas) |
+| `aplicar [--max-vagas N] [--repetir-pendentes \| --repetir-todas]` | **Envia** as candidaturas da fila |
 | `buscar-e-aplicar [--max-vagas N]` | Busca e **envia** na mesma execução |
-| `inhire [--max-vagas N] [--ensaio]` | Preenche vagas da InHire e espera você enviar (padrão: 1 vaga). Com `--ensaio`, só preenche e guarda a imagem |
+| `inhire [--max-vagas N] [--ensaio] [--repetir-todas]` | Preenche vagas da InHire e espera você enviar (padrão: 1 vaga). Com `--ensaio`, só preenche e guarda a imagem |
 | `cv data/vagas` | Gera currículos a partir de arquivos `.txt` |
 | `planilha` | Recria a planilha a partir do banco |
 | `relatorio [--data AAAA-MM-DD]` | Mostra o resumo do dia |
@@ -388,6 +388,8 @@ Prefixo no Docker: `docker compose run --rm --service-ports app python -m job_ap
 | `importar perfil.json` | Importa o perfil entregue pela IA |
 | `painel [--porta 8765]` | Abre o painel no navegador, só nesta máquina (use sem Docker). Se a pasta já tem um aberto, só mostra a página dele |
 | `regressao gravar\|comparar [nome]` | Grava ou compara a foto dos currículos e respostas |
+
+`--repetir-pendentes` inclui as vagas travadas que já têm resposta para todas as perguntas; `--repetir-todas` inclui também as que ainda não têm. No `inhire`, as já respondidas entram sempre. No `ensaiar`, as duas opções também repetem as vagas com erro; o `aplicar` nunca repete essas.
 
 Para usar outra pasta de dados, com `personal/`, `config/`, `data/` e `profile/` próprios, passe `--pasta` antes do comando:
 

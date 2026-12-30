@@ -13,6 +13,7 @@ Quando o formulário tinha opções, é só clicar na resposta. Nas outras, escr
 <form class="card question" method="post" action="/perguntas">
   <h2>{{ question.question }}</h2>
   <p class="meta">Apareceu {{ question.occurrences }}x{% if question.last_company %}, última vez em {{ question.last_company }}{% if question.last_title %} ({{ question.last_title }}){% endif %}{% endif %}</p>
+  {% if question.max_length and not question.is_choice and question.is_answerable %}<p class="hint">Este campo aceita até {{ question.max_length }} caracteres.</p>{% endif %}
   <input type="hidden" name="question" value="{{ question.question }}">
   {% if not question.is_answerable %}
   <p class="hint">O robô não preenche este tipo de campo (busca com sugestões). Candidate-se a esta vaga direto no LinkedIn.</p>
@@ -32,7 +33,7 @@ Quando o formulário tinha opções, é só clicar na resposta. Nas outras, escr
     title="Só o número, como 3 ou 2.5" placeholder="Só o número">
   <button type="submit">Salvar resposta</button>
   {% else %}
-  <textarea name="answer" rows="2" required placeholder="Sua resposta"></textarea>
+  <textarea name="answer" rows="2" required{% if question.max_length %} maxlength="{{ question.max_length }}"{% endif %} placeholder="Sua resposta"></textarea>
   <button type="submit">Salvar resposta</button>
   {% endif %}
 </form>

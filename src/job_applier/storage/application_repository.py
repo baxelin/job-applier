@@ -56,8 +56,8 @@ class ApplicationRepository(ABC):
     def list_ready_for_easy_apply(self, limit: int | None = None, retry_pending: bool = False) -> list[JobApplication]:
         """Vagas simplificadas com CV nunca tentadas, por aderência.
 
-        Com retry_pending, as pendentes de pergunta e com erro entram depois das novas: só vale a pena
-        repeti-las quando respostas.json ganhou respostas novas ou um erro foi corrigido. Envio iniciado sem
+        Com retry_pending, as pendentes de pergunta e com erro entram depois das novas; PendingJobs separa as
+        pendentes que já têm resposta. Envio iniciado sem
         confirmação nunca entra: o ensaio devolveria a vaga para a fila de envio.
         """
 
@@ -96,7 +96,7 @@ class ApplicationRepository(ABC):
 class SqliteApplicationRepository(ApplicationRepository):
     _COLUMNS = tuple(
         name for name in JobApplication.model_fields
-        if name not in ("id", "marking", "response", "response_stages", "searches")
+        if name not in ("id", "marking", "response", "response_stages", "searches", "can_be_retried")
     )
     _KEPT_ON_UPDATE = frozenset({"job_key", "status", "created_at", "applied_at"})
     _TERM_COLUMNS = ("matched_terms", "missing_terms")

@@ -13,6 +13,7 @@ from job_applier.run_activity import BrowserUse
 from job_applier.runtime_environment import RuntimeEnvironment
 from job_applier.storage.database import Database
 from job_applier.storage.job_discovery_repository import SqliteJobDiscoveryRepository
+from job_applier.storage.pending_jobs import RetryScope
 from job_applier.storage.scan_run_repository import SqliteScanRunRepository
 from job_applier.stop_request import StopRequestWatcher
 from tests.conftest import PROJECT_ROOT
@@ -177,27 +178,27 @@ class TestCommandFactories:
 
         assert isinstance(command._scanner_factory(example_base_data, object()), JobScanner)
 
-    @pytest.mark.parametrize("retry_pending", [True, False])
-    def test_rehearsal_command_builds_the_rehearsal(self, tmp_path, example_base_data, retry_pending):
-        command = CommandLine(project_root=tmp_path)._rehearsal_command(max_jobs=3, retry_pending=retry_pending)
+    @pytest.mark.parametrize("retry", list(RetryScope))
+    def test_rehearsal_command_builds_the_rehearsal(self, tmp_path, example_base_data, retry):
+        command = CommandLine(project_root=tmp_path)._rehearsal_command(max_jobs=3, retry=retry)
 
         rehearsal = command._scanner_factory(example_base_data, object())
 
         assert isinstance(rehearsal, EasyApplyRehearsal)
-        assert rehearsal._retry_pending is retry_pending
+        assert rehearsal._retry_pending is (retry is not RetryScope.NONE)
 
-    @pytest.mark.parametrize("retry_pending", [True, False])
-    def test_submission_command_builds_the_submission(self, tmp_path, example_base_data, retry_pending):
-        command = CommandLine(project_root=tmp_path)._submission_command(max_jobs=3, retry_pending=retry_pending)
+    @pytest.mark.parametrize("retry", list(RetryScope))
+    def test_submission_command_builds_the_submission(self, tmp_path, example_base_data, retry):
+        command = CommandLine(project_root=tmp_path)._submission_command(max_jobs=3, retry=retry)
 
         submission = command._scanner_factory(example_base_data, object())
 
         assert isinstance(submission, EasyApplySubmission)
-        assert submission._retry_pending is retry_pending
+        assert submission._retry_pending is (retry is not RetryScope.NONE)
 
     @pytest.mark.parametrize(("rehearsal", "kind"), [(True, InHireRehearsal), (False, InHireAssistance)])
     def test_inhire_command_hides_the_window_only_in_the_rehearsal(self, tmp_path, example_base_data, rehearsal, kind):
-        command = CommandLine(project_root=tmp_path)._inhire_command(max_jobs=1, rehearsal=rehearsal)
+        command = CommandLine(project_root=tmp_path)._inhire_command(max_jobs=1, rehearsal=rehearsal, retry=RetryScope.ANSWERED)
 
         assert isinstance(command._scanner_factory(example_base_data, object()), kind)
         assert command._browser_factory()._headless is rehearsal
