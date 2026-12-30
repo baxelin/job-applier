@@ -134,6 +134,17 @@ Depois de cada rodada, veja o que ficou para você:
 - **Perguntas pendentes:** responda uma vez e a resposta vale para as próximas vagas. Depois, use o botão de tentar de novo. Quando o campo só puder ser preenchido no LinkedIn, a tela avisa.
 - **Vagas no site da empresa:** abra a planilha `candidaturas.xlsx`, filtre pelo status `Pendente – aplicar manualmente` e use as colunas **Link para aplicar** e **CV**.
 
+### Fazer uma carta de apresentação
+
+Quando uma vaga pedir carta, abra **Cartas** no painel. O robô só escreve as cartas que você pedir e não as anexa a nenhuma candidatura: quem envia é você.
+
+1. Na primeira vez, clique em **Escrever os textos** e conte em duas ou três frases como você se apresenta em cada área. É opcional, mas sem isso a carta repete o resumo do currículo.
+2. Clique em **Nova carta**. Procure uma vaga que o robô já viu ou preencha a empresa, o cargo e a descrição. Se quiser, diga quem vai ler e por que a vaga interessa a você.
+3. Clique em **Gerar carta**, leia e ajuste o texto ali mesmo.
+4. Clique em **Salvar e gerar PDF** e depois em **Baixar PDF**.
+
+A carta só usa o que está no seu perfil e o que você digitou. Ela sai no idioma da vaga, português ou inglês; para quem tem o perfil só em português, sai sempre em português. **Gerar de novo** avisa antes de trocar um texto que você editou e guarda a sua versão num arquivo `.txt`.
+
 ### Onde ficam os seus arquivos
 
 Tudo fica em **Documentos\job-applier**, no seu computador, fora da pasta do programa. Para atualizar, baixe a versão nova e use no lugar da antiga: nada se perde. Se a versão nova precisar mudar o formato do banco de vagas, ela salva uma cópia dele antes.
@@ -142,10 +153,11 @@ Tudo fica em **Documentos\job-applier**, no seu computador, fora da pasta do pro
 | --- | --- |
 | `data\candidaturas.xlsx` | Planilha com todas as vagas e a situação de cada uma |
 | `data\cvs\` | Currículos em PDF, um por vaga |
+| `data\cartas\` | Cartas de apresentação: os PDFs, os textos e as versões editadas que você substituiu |
 | `data\job_applier.db` | O banco de vagas: tudo o que o programa já fez. A planilha é criada a partir dele |
 | `data\copias-do-banco\` | [Cópias de segurança do banco](#voltar-para-uma-cópia-do-banco), feitas antes de uma atualização |
 | `data\envios\` | Imagens de cada formulário enviado e o que foi respondido |
-| `personal\` | O seu perfil e as suas respostas |
+| `personal\` | O seu perfil, as suas respostas e os textos de apresentação das cartas |
 | `config\` | Buscas, filtros e termos |
 | `profile\` | A sessão do LinkedIn. **Não compartilhe esta pasta** |
 
@@ -206,7 +218,7 @@ Edite `config\config.json` com o Bloco de Notas. As mudanças valem na próxima 
 | "Arquivo não encontrado: ...termos.json" | A pasta `config` não está em **Documentos\job-applier**. Refaça o [passo 2](#2-coloque-a-configuração-inicial) |
 | "Arquivo não encontrado: ...cv_base.json" | Falta montar o perfil. Faça o [passo 3](#3-monte-o-seu-perfil) |
 | "Textos sem inglês" ao importar o perfil | Falta `"job_languages": ["pt"]` dentro de `filters`, no `config.json` |
-| "Nenhum navegador para gerar o PDF do CV" | Instale o Microsoft Edge ou o Google Chrome |
+| "Nenhum navegador para gerar o PDF" | Instale o Microsoft Edge ou o Google Chrome |
 | O LinkedIn pede verificação de segurança | Pare por alguns dias. Depois, use **Entrar no LinkedIn**, resolva a verificação e volte com menos vagas |
 | "Não consegui salvar a cópia de segurança do banco de vagas" | O programa não atualizou nada, e os seus dados continuam como estavam. Libere espaço no disco, confira se a pasta que aparece na mensagem não está bloqueada e clique em **Tentar de novo** |
 | "Não consegui atualizar o banco de vagas" | Também nada mudou. Feche as outras janelas do programa e tente de novo. Se continuar, abra uma issue com o texto da mensagem |
@@ -227,6 +239,7 @@ Python 3.13, Playwright (Firefox), Pydantic, SQLite, Jinja2, openpyxl e pytest. 
 | `src/job_applier/linkedin/` | Navegação, leitura das páginas, busca, ensaio e envio |
 | `src/job_applier/matching/` | Análise da vaga: termos, idioma, área, local e aderência |
 | `src/job_applier/resume/` | Montagem do currículo e geração do PDF |
+| `src/job_applier/cover_letter/` | Cartas de apresentação: texto, edição e PDF |
 | `src/job_applier/answering/` | Respostas dos formulários |
 | `src/job_applier/onboarding/` | Entrevista e importação do perfil |
 | `src/job_applier/web/` | Painel no navegador |

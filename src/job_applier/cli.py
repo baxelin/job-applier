@@ -17,6 +17,9 @@ from job_applier.commands.regression_command import RegressionCommand
 from job_applier.commands.scan_command import BrowserRun, ScanCommand
 from job_applier.commands.web_command import WebCommand
 from job_applier.config.base_data_loader import BaseDataLoader, BaseDataPaths
+from job_applier.cover_letter.cover_letter_store import CoverLetterStore
+from job_applier.cover_letter.cover_letters import CoverLetters
+from job_applier.cover_letter.letter_presentations import PresentationFile
 from job_applier.execution_log import ExecutionLog
 from job_applier.linkedin.easy_apply_filler import EasyApplyFiller
 from job_applier.linkedin.easy_apply_rehearsal import EasyApplyRehearsal
@@ -43,6 +46,7 @@ from job_applier.storage.application_tracker import ApplicationTracker
 from job_applier.storage.database import Database
 from job_applier.storage.database_backups import DatabaseUpdateError
 from job_applier.storage.excel_report_writer import ExcelReportWriter
+from job_applier.storage.saved_job_search import SavedJobSearch
 from job_applier.storage.scan_run_repository import SqliteScanRunRepository
 from job_applier.storage.search_progress_repository import SqliteSearchProgressRepository
 from job_applier.storage.unknown_question_repository import SqliteUnknownQuestionRepository
@@ -227,12 +231,26 @@ class CommandLine:
         answers = AnswerBookEditor(self._paths().answer_book, self._base_data_loader())
         onboarding = Onboarding(self._paths().glossary, ProfileImporter(self._paths()))
         app = WebApp(
-            self._base_data_loader(), self._summary_builder(), answers, runner, onboarding, self._project_root
+            self._base_data_loader(),
+            self._summary_builder(),
+            answers,
+            runner,
+            onboarding,
+            self._project_root,
+            self._cover_letters(),
+            SavedJobSearch(SqliteApplicationRepository(self._database)),
         )
         return WebCommand(
             lambda: LocalWebServer.on_available_port(app, port),
             OpenPanel(self._activity_dir, RuntimeEnvironment().name),
             on_close=runner.shutdown,
+        )
+
+    def _cover_letters(self) -> CoverLetters:
+        return CoverLetters(
+            self._base_data_loader(),
+            PresentationFile(self._project_root / "personal" / "cartas.json"),
+            CoverLetterStore(self._data_dir / "cartas"),
         )
 
     def _daily_report_command(self) -> DailyReportCommand:

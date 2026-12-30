@@ -34,3 +34,11 @@ button.danger { background: #d64545; }
 .choices label { padding: 0.35rem 0.7rem; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
 button.option { margin-top: 0; color: var(--ink); background: #fff; border: 1px solid var(--accent); }
 button.option:hover { color: #fff; background: var(--accent); filter: none; }
+.button { display: inline-block; padding: 0.5rem 1.1rem; color: #fff; background: var(--accent); border-radius: 6px; text-decoration: none; }
+.button.option { padding: 0.25rem 0.7rem; margin-right: 0.5rem; color: var(--ink); background: #fff; border: 1px solid var(--accent); }
+.search { display: flex; gap: 0.6rem; }
+.search button { margin-top: 0; }
+.search input, .fields input[type=text], .fields select { width: 100%; padding: 0.5rem; font: inherit; border: 1px solid var(--line); border-radius: 6px; }
+.fields label { display: block; margin: 0.7rem 0; }
+.fields h2:not(:first-child) { margin-top: 1.4rem; }
+.buttons { display: flex; gap: 0.8rem; }

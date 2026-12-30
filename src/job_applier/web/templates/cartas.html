@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Cartas · job-applier{% endblock %}
+{% block content %}
+<h1>Cartas de apresentação</h1>
+<p class="hint">Quando uma vaga pedir carta, gere uma aqui, ajuste o texto e baixe o PDF. O robô não cria cartas sozinho nem as anexa a candidaturas.</p>
+
+<p><a class="button" href="/cartas/nova">Nova carta</a></p>
+
+<div class="card">
+  <h2>Seus textos de apresentação</h2>
+  <p>{% if not has_presentations %}Você ainda não escreveu nenhum, então as cartas repetem o resumo do currículo. {% endif %}Escreva uma vez como você se apresenta em cada área, e o texto entra em todas as cartas novas.
+  <a href="/cartas/apresentacao">{{ "Editar os textos" if has_presentations else "Escrever os textos" }}</a></p>
+</div>
+
+{% if unreadable %}
+<p class="flash alert">Não consegui abrir: {{ unreadable | join(", ") }} (pasta data/cartas).</p>
+{% endif %}
+
+{% for letter in letters %}
+<div class="card">
+  <h2><a href="/cartas/editar?id={{ letter.id | urlencode }}">{{ letter.job.company }}: {{ letter.job.title }}</a></h2>
+  <p class="meta">Mudou em {{ letter.updated_at.strftime("%d/%m/%Y às %H:%M") }}{% if letter.is_edited %} · editada por você{% endif %}{% if letter.has_current_pdf %} · <a href="/cartas/pdf?id={{ letter.id | urlencode }}">Baixar PDF</a>{% elif letter.pdf %} · PDF desatualizado{% else %} · sem PDF{% endif %}</p>
+</div>
+{% else %}
+<p class="hint">Nenhuma carta ainda.</p>
+{% endfor %}
+{% endblock %}

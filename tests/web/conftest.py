@@ -9,9 +9,12 @@ from job_applier.models.form_field import FieldKind
 from job_applier.models.job_application import JobApplication, UnknownQuestion
 from job_applier.reporting.daily_summary import DailySummary
 from job_applier.onboarding.resume_builder import ProfileError
+from job_applier.storage.saved_job_search import SavedJobSearch
 from job_applier.web.answer_book_editor import AnswerBookEditor
 from job_applier.web.command_runner import RunnerError, RunProgress
 from job_applier.web.web_app import WebApp
+from tests.cover_letter.conftest import exporter, letters, make_letters  # noqa: F401 (fixtures)
+from tests.storage.conftest import applications, database  # noqa: F401 (fixtures)
 
 TODAY = date(2026, 12, 15)
 
@@ -112,12 +115,16 @@ def answers_path(tmp_path, answer_book_data):
 
 
 @pytest.fixture
-def make_app(answers_path, example_base_data, runner, onboarding):
-    def make(questions=(), base_data=example_base_data, unconfirmed=(), to_check=()) -> WebApp:
+def make_app(answers_path, example_base_data, runner, onboarding, letters, applications):  # noqa: F811
+    default_letters = letters
+
+    def make(
+        questions=(), base_data=example_base_data, unconfirmed=(), to_check=(), letters=default_letters
+    ) -> WebApp:
         loader = FakeBaseDataLoader(base_data)
         return WebApp(
             loader, FakeSummaryBuilder(questions, unconfirmed, to_check), AnswerBookEditor(answers_path, loader), runner, onboarding,
-            Path("D:/dados/jhenyfer"), today=lambda: TODAY,
+            Path("D:/dados/jhenyfer"), letters, SavedJobSearch(applications), today=lambda: TODAY,
         )
 
     return make

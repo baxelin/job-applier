@@ -23,7 +23,7 @@ Itens marcados com **(testado)** foram reproduzidos; os outros problemas vieram 
 
 ## Funcionalidades
 
-- [ ] Gerar carta de apresentação para todas as vagas.
+- [x] Botão que gera carta de apresentação para as vagas que o usuário desejar. Ex: Vaga X pediu uma carta, usuário tem um botão que ao apertar ele consegue indicar informações da vaga e então o robo gera uma carta de apresentação com a opção de editar no proprio programa e também gerar um pdf
 - [ ] Candidatar-se automaticamente às vagas da Gupy e da InHire.
 - [ ] Tela de vagas no painel: lista com filtros, link da vaga, CV e observação, sem depender da planilha.
 - [ ] Marcar uma vaga pelo painel como aplicada manualmente, descartada ou conferida depois de um erro.

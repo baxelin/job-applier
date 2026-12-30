@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}{{ letter.job.company }} · Carta · job-applier{% endblock %}
+{% block content %}
+<p><a href="/cartas">Todas as cartas</a></p>
+<h1>{{ letter.job.company }}: {{ letter.job.title }}</h1>
+
+{% if message %}<p class="flash ok">{{ message }}</p>{% endif %}
+{% if problem %}<p class="flash alert">{{ problem }}</p>{% endif %}
+{% if letter.unwanted_area %}<p class="flash alert">Esta vaga parece ser de uma área que você recusa ({{ letter.unwanted_area }}). A carta foi gerada mesmo assim.</p>{% endif %}
+
+{% if confirm_regeneration %}
+<form class="card alert" method="post" action="/cartas/gerar-de-novo">
+  <p><strong>Você editou esta carta.</strong> Gerar de novo troca o seu texto por um novo. A sua versão fica guardada num arquivo .txt em data/cartas.</p>
+  <input type="hidden" name="id" value="{{ letter.id }}">
+  <input type="hidden" name="version" value="{{ letter.version }}">
+  <button type="submit" name="confirmed" value="1" class="danger">Gerar de novo mesmo assim</button>
+  <a href="/cartas/editar?id={{ letter.id | urlencode }}">Manter o meu texto</a>
+</form>
+{% endif %}
+
+<form class="card" id="editor" method="post" action="/cartas/salvar"{% if unsaved %} data-unsaved{% endif %}>
+  <p class="hint">O nome e os contatos entram sozinhos no topo do PDF. Uma linha em branco separa os parágrafos, e uma linha começada com • vira item de lista.</p>
+  <input type="hidden" name="id" value="{{ letter.id }}">
+  <input type="hidden" name="version" value="{{ letter.version }}">
+  <textarea name="letter" rows="26" aria-label="Texto da carta">
+{{ text }}</textarea>
+  <div class="buttons">
+    <button type="submit">Salvar</button>
+    <button type="submit" formaction="/cartas/pdf">Salvar e gerar PDF</button>
+  </div>
+</form>
+
+{% if letter.pdf %}
+<div class="card">
+  <h2>PDF</h2>
+  {% if not letter.has_current_pdf %}<p class="flash alert">Este PDF é de antes da última mudança no texto. Gere outro para atualizar.</p>{% endif %}
+  <p><a class="button" href="/cartas/pdf?id={{ letter.id | urlencode }}">Baixar PDF</a>
+  <a href="/cartas/pdf?id={{ letter.id | urlencode }}&amp;ver=1" target="_blank">Ver no navegador</a></p>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Começar de novo</h2>
+  <form method="post" action="/cartas/gerar-de-novo">
+    <input type="hidden" name="id" value="{{ letter.id }}">
+    <input type="hidden" name="version" value="{{ letter.version }}">
+    <button type="submit" class="option">Gerar de novo</button>
+    <a href="/cartas/nova?carta={{ letter.id | urlencode }}">Mudar os dados da vaga</a>
+  </form>
+</div>
+
+<script>
+const editor = document.getElementById("editor");
+const field = editor.querySelector("textarea");
+const saved = field.value;
+let leaving = false;
+editor.addEventListener("submit", () => { leaving = true; });
+window.addEventListener("beforeunload", (event) => {
+  if (!leaving && ("unsaved" in editor.dataset || field.value !== saved)) event.preventDefault();
+});
+</script>
+{% endblock %}

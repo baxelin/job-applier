@@ -8,13 +8,16 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from job_applier.config.base_data_loader import BaseDataLoader
 from job_applier.config.json_model_loader import DataFileError
+from job_applier.cover_letter.cover_letters import CoverLetters
 from job_applier.models.form_field import FieldKind
 from job_applier.onboarding.onboarding import Onboarding
 from job_applier.onboarding.resume_builder import ProfileError
 from job_applier.reporting.daily_summary import DailySummaryBuilder
 from job_applier.storage.database_backups import DatabaseUpdateError
+from job_applier.storage.saved_job_search import SavedJobSearch
 from job_applier.web.answer_book_editor import AnswerBookEditError, AnswerBookEditor
 from job_applier.web.command_runner import CommandRunner, RunnerError
+from job_applier.web.cover_letter_pages import CoverLetterPages
 from job_applier.web.http import Request, Response
 from job_applier.web.router import Router
 
@@ -22,8 +25,8 @@ logger = logging.getLogger(__name__)
 
 
 class WebApp:
-    """Interface no navegador: painel do dia, perfil (onboarding), botões para rodar os comandos e as perguntas
-    que travam vagas."""
+    """Interface no navegador: painel do dia, perfil (onboarding), botões para rodar os comandos,
+    perguntas que travam vagas e cartas de apresentação."""
 
     TEMPLATES_DIR = Path(__file__).parent / "templates"
     OPTION_TRANSLATIONS = {"Yes": "Sim", "No": "Não"}
@@ -36,6 +39,8 @@ class WebApp:
         runner: CommandRunner,
         onboarding: Onboarding,
         data_folder: Path,
+        cover_letters: CoverLetters,
+        saved_jobs: SavedJobSearch,
         today: Callable[[], date] = date.today,
     ) -> None:
         self._data_folder = data_folder
@@ -60,6 +65,7 @@ class WebApp:
         self._router.post("/executar/parar", self._stop_command)
         self._router.get("/executar/andamento", self._command_progress)
         self._router.get("/estilo.css", self._stylesheet)
+        CoverLetterPages(cover_letters, saved_jobs, self._page_with_menu).register(self._router)
 
     def __call__(self, request: Request) -> Response:
         try:
@@ -174,6 +180,11 @@ class WebApp:
     def _option_label(cls, option: str) -> str:
         """Texto do botão: Sim/Não no lugar de Yes/No, que aparecem até em formulários em português."""
         return cls.OPTION_TRANSLATIONS.get(option, option)
+
+    def _page_with_menu(self, name: str, status: int = 200, **context: object) -> Response:
+        """Página com o resumo do dia, de onde o menu tira o número de perguntas pendentes."""
+        summary = self._summary_builder.build(self._today())
+        return self._page(name, status, summary=summary, **context)
 
     def _page(self, name: str, status: int = 200, **context: object) -> Response:
         return Response.html(self._templates.get_template(name).render(**context), status)

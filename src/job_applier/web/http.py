@@ -31,6 +31,11 @@ class Response:
         return cls.text(json.dumps(data, ensure_ascii=False), "application/json; charset=utf-8")
 
     @classmethod
+    def pdf(cls, content: bytes, file_name: str, inline: bool = False) -> "Response":
+        disposition = f'{"inline" if inline else "attachment"}; filename="{file_name}"'
+        return cls(body=content, content_type="application/pdf", headers=(("Content-Disposition", disposition),))
+
+    @classmethod
     def redirect(cls, location: str) -> "Response":
         return cls(status=303, headers=(("Location", location),))
 

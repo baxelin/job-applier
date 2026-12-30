@@ -1,5 +1,4 @@
 import json
-import os
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -9,6 +8,7 @@ from job_applier.config.base_data_loader import BaseDataLoader
 from job_applier.config.json_model_loader import DataFileError
 from job_applier.models.answer_book import AnswerBook
 from job_applier.models.form_field import FieldKind
+from job_applier.storage.text_file import TextFile
 
 
 class AnswerBookEditError(Exception):
@@ -40,7 +40,7 @@ class AnswerBookEditor:
             self._base_data_loader.load_with(AnswerBook.model_validate(data))
         except (ValidationError, DataFileError) as error:
             raise AnswerBookEditError(f"A resposta não foi salva, porque os dados base ficariam inválidos: {error}") from error
-        self._replace(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+        TextFile(self._path).replace(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
 
     @staticmethod
     def _ensure_usable(answer: str, kind: FieldKind | None) -> None:
@@ -51,8 +51,3 @@ class AnswerBookEditor:
             raise AnswerBookEditError("O robô não preenche este tipo de campo: responda a pergunta direto no LinkedIn.")
         if not kind.accepts_text(answer):
             raise AnswerBookEditError("Este campo só aceita número: escreva só o número, como 3 ou 2.5.")
-
-    def _replace(self, content: str) -> None:
-        temporary = self._path.with_suffix(".json.tmp")
-        temporary.write_text(content, encoding="utf-8")
-        os.replace(temporary, self._path)

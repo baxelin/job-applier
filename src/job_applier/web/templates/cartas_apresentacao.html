@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Textos de apresentação · job-applier{% endblock %}
+{% block content %}
+<p><a href="/cartas">Todas as cartas</a></p>
+<h1>Textos de apresentação</h1>
+<p class="hint">Duas ou três frases por área, em primeira pessoa: com o que você trabalha, como trabalha e o que procura. O robô usa o texto como você escrever. Área sem texto usa o resumo do currículo.</p>
+{% if saved %}<p class="flash ok">Textos salvos. Eles entram nas próximas cartas; as que já existem não mudam sozinhas.</p>{% endif %}
+
+<form method="post" action="/cartas/apresentacao">
+  {% for area in areas %}
+  <div class="card fields">
+    <h2>{{ area.id | upper }}</h2>
+    <p class="meta">{{ area.description or "Vagas com títulos como " ~ (area.title_words[:4] | join(", ")) }}</p>
+    <label>{% if accepts_english %}Em português{% else %}Seu texto{% endif %}
+      <textarea name="pt_{{ area.id }}" rows="4">
+{{ texts[area.id].pt or "" if area.id in texts else "" }}</textarea></label>
+    {% if accepts_english %}
+    <label>Em inglês <span class="hint">(sem ele, a carta em inglês usa o resumo do currículo)</span>
+      <textarea name="en_{{ area.id }}" rows="4">
+{{ texts[area.id].en or "" if area.id in texts else "" }}</textarea></label>
+    {% endif %}
+  </div>
+  {% endfor %}
+  <button type="submit">Salvar textos</button>
+</form>
+{% endblock %}

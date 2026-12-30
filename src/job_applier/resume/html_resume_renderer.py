@@ -25,9 +25,9 @@ class HtmlResumeRenderer:
             resume=resume,
             labels=ResumeLabels(resume.locale),
             localize=lambda text: text.in_locale(resume.locale),
-            display_url=self._display_url,
+            display_url=self.display_url,
         )
 
     @staticmethod
-    def _display_url(url: HttpUrl) -> str:
+    def display_url(url: HttpUrl) -> str:
         return str(url).removeprefix("https://").removeprefix("http://").removeprefix("www.").rstrip("/")

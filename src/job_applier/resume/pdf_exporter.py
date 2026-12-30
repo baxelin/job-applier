@@ -18,7 +18,7 @@ class PdfExportError(Exception):
 
 
 class PdfExporter(ABC):
-    """Converte o HTML do CV em PDF."""
+    """Converte em PDF o HTML do CV ou da carta."""
 
     @abstractmethod
     def export(self, html: str) -> bytes: ...
@@ -105,7 +105,7 @@ class ChromiumPdfExporter(PdfExporter):
             try:
                 return executor.submit(self._print, self._assets.embed(html)).result()
             except PlaywrightError as error:
-                raise PdfExportError(f"O navegador não conseguiu gerar o PDF do CV: {error.message}") from error
+                raise PdfExportError(f"O navegador não conseguiu gerar o PDF: {error.message}") from error
 
     def _print(self, html: str) -> bytes:
         with sync_playwright() as playwright:
@@ -122,6 +122,6 @@ class ChromiumPdfExporter(PdfExporter):
                 finally:
                     browser.close()
         raise PdfExportError(
-            "Nenhum navegador para gerar o PDF do CV. Instale o Microsoft Edge ou o Google Chrome "
+            "Nenhum navegador para gerar o PDF. Instale o Microsoft Edge ou o Google Chrome "
             "(ou rode: playwright install chromium)."
         )

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Nova carta · job-applier{% endblock %}
+{% block content %}
+<h1>Nova carta</h1>
+
+<form class="card" method="get" action="/cartas/nova">
+  <h2>Usar uma vaga que o robô já viu (opcional)</h2>
+  <div class="search">
+    <input type="text" name="busca" value="{{ search }}" placeholder="Empresa ou cargo" aria-label="Empresa ou cargo">
+    <button type="submit">Procurar</button>
+  </div>
+  {% if found is defined and found is not none %}
+  {% for job in found %}
+  <p class="found"><a class="button option" href="/cartas/nova?vaga={{ job.id }}">Usar esta</a> {{ job.company }}: {{ job.title }}</p>
+  {% else %}
+  <p class="hint">Nenhuma vaga encontrada. Preencha os dados abaixo.</p>
+  {% endfor %}
+  {% endif %}
+</form>
+
+{% if problems %}
+<div class="flash alert">{% for problem in problems %}<p>{{ problem }}</p>{% endfor %}</div>
+{% endif %}
+
+<form class="card fields" method="post" action="/cartas/nova">
+  {% if existing %}
+  <div class="flash alert">
+    <p><strong>Já existe uma carta para esta vaga{% if existing.is_edited %}, e você editou o texto dela{% endif %}.</strong>
+    {% if existing.is_edited %}Se substituir, a sua versão sai da tela, mas fica guardada num arquivo .txt em data/cartas.{% endif %}</p>
+    <p><a href="/cartas/editar?id={{ existing.id | urlencode }}">Abrir a carta que já existe</a></p>
+    <button type="submit" name="replace" value="1" class="danger">Substituir por uma nova</button>
+  </div>
+  {% endif %}
+  <h2>Dados da vaga</h2>
+  <label>Empresa <input type="text" name="company" value="{{ form.company }}" required></label>
+  <label>Cargo <input type="text" name="title" value="{{ form.title }}" required></label>
+  <label>Descrição da vaga <span class="hint">(cole o texto inteiro: é dele que saem os conhecimentos citados na carta)</span>
+    <textarea name="text" rows="10" required>
+{{ form.text }}</textarea></label>
+  <h2>Para a carta ficar mais pessoal (opcional)</h2>
+  <label>Quem vai ler <span class="hint">(nome da pessoa que recruta, se você souber)</span>
+    <input type="text" name="recipient" value="{{ form.recipient }}"></label>
+  <label>Por que esta vaga? <span class="hint">(uma ou duas frases suas; entram na carta como você escrever)</span>
+    <textarea name="reason" rows="3">
+{{ form.reason }}</textarea></label>
+  {% if accepts_english %}
+  <label>Idioma da carta
+    <select name="locale">
+      <option value="">O mesmo da vaga</option>
+      <option value="pt"{% if form.locale == "pt" %} selected{% endif %}>Português</option>
+      <option value="en"{% if form.locale == "en" %} selected{% endif %}>Inglês</option>
+    </select></label>
+  {% endif %}
+  {% if not existing %}<button type="submit">Gerar carta</button>{% endif %}
+</form>
+{% endblock %}

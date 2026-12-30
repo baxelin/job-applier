@@ -34,7 +34,7 @@ job-applier = "job_applier.__main__:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-job_applier = ["resume/templates/*.html", "resume/templates/fonts/*", "web/templates/*"]
+job_applier = ["resume/templates/*.html", "resume/templates/fonts/*", "cover_letter/templates/*", "web/templates/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

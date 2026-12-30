@@ -19,13 +19,13 @@ class ResumeFileNamer:
 
     def upload_name(self, contact: Contact, locale: Locale) -> str:
         names = contact.full_name.split()
-        return f"{self._UPLOAD_PREFIX[locale]}_{self._slug(names[0])}_{self._slug(names[-1])}.pdf"
+        return f"{self._UPLOAD_PREFIX[locale]}_{self.slug(names[0])}_{self.slug(names[-1])}.pdf"
 
     def archive_name(self, job: JobDescription, day: date) -> str:
-        return f"{day.isoformat()}_{self._slug(job.company)}_{self._slug(job.title)}.pdf"
+        return f"{day.isoformat()}_{self.slug(job.company)}_{self.slug(job.title)}.pdf"
 
     @classmethod
-    def _slug(cls, text: str) -> str:
+    def slug(cls, text: str) -> str:
         ascii_text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
         slug = re.sub(r"[^A-Za-z0-9]+", "-", ascii_text).strip("-")
         return slug[: cls._MAX_PART_LENGTH].rstrip("-")

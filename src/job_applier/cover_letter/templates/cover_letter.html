@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="{{ locale }}">
+<head>
+  <meta charset="utf-8">
+  <title>{{ contact.full_name }}</title>
+  <style>
+    @font-face { font-family: "Lato"; src: url("fonts/Lato-Regular.ttf"); font-weight: 400; }
+    @font-face { font-family: "Lato"; src: url("fonts/Lato-Bold.ttf"); font-weight: 700; }
+
+    @page { size: A4; margin: 2.2cm 2.4cm 2cm 2.6cm; }
+
+    body { font-family: "Lato", sans-serif; font-size: 10.5pt; line-height: 1.4; color: #000; margin: 0; }
+    a { color: #1155cc; }
+
+    h1 { font-size: 24pt; line-height: 1.25; margin: 0 0 12pt; }
+    .contact { line-height: 1.25; padding-bottom: 12pt; border-bottom: 1px solid #999; margin-bottom: 16pt; }
+    .contact p { margin: 0; }
+
+    .letter { overflow-wrap: anywhere; }
+    .letter p { margin: 0 0 9pt; }
+    .letter ul { margin: -5pt 0 9pt; padding-left: 20pt; }
+    .letter li { margin-bottom: 3pt; }
+  </style>
+</head>
+<body>
+  <h1>{{ contact.full_name | upper }}</h1>
+
+  <section class="contact">
+    <p><strong>{{ labels["location"] }}:</strong> {{ contact.location }}</p>
+    <p><strong>{{ labels["phone"] }}:</strong> {{ contact.phone }}</p>
+    <p><strong>{{ labels["email"] }}:</strong> <a href="mailto:{{ contact.email }}">{{ contact.email }}</a></p>
+    <p><strong>LinkedIn:</strong> <a href="{{ contact.linkedin_url }}">{{ display_url(contact.linkedin_url) }}</a></p>
+    {% if contact.github_url %}
+    <p><strong>GitHub:</strong> <a href="{{ contact.github_url }}">{{ display_url(contact.github_url) }}</a></p>
+    {% endif %}
+    {% if contact.website_url %}
+    <p><strong>{{ labels["website"] }}:</strong> <a href="{{ contact.website_url }}">{{ display_url(contact.website_url) }}</a></p>
+    {% endif %}
+  </section>
+
+  <section class="letter">
+    {% for block in blocks %}
+    {% if block.is_list %}
+    <ul>
+      {% for line in block.lines %}
+      <li>{{ line }}</li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p>{% for line in block.lines %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p>
+    {% endif %}
+    {% endfor %}
+  </section>
+</body>
+</html>

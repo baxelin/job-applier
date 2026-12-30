@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Cartas · job-applier{% endblock %}
+{% block content %}
+<h1>Cartas de apresentação</h1>
+<div class="card alert">
+  <p class="pre">{{ problem }}</p>
+</div>
+{% if not missing %}
+<p>A carta usa os seus dados. <a href="/perfil">Monte o seu perfil</a> antes ou corrija o arquivo acima.</p>
+{% else %}
+<p><a href="/cartas">Voltar para as cartas</a></p>
+{% endif %}
+{% endblock %}
