@@ -141,7 +141,11 @@ class JobApplication(StrictModel):
 
 
 class UnknownQuestion(StrictModel):
-    """Pergunta de formulário que o robô não soube responder, para o usuário cadastrar em respostas.json."""
+    """Pergunta de formulário que o robô não soube responder, para a pessoa responder no painel.
+
+    Só PendingJobs preenche os campos a partir de max_length. reply é o que o robô responderia hoje; answer_id e
+    answer_version, a resposta gravada para a pergunta inteira; misfits, em quais vagas ela não serve e por quê.
+    """
 
     id: int | None = None
     question: NonEmptyText
@@ -155,6 +159,10 @@ class UnknownQuestion(StrictModel):
     field_kind: FieldKind | None = None
     options: tuple[str, ...] = ()
     max_length: int | None = None
+    reply: str | None = None
+    answer_id: str | None = None
+    answer_version: str = ""
+    misfits: tuple[str, ...] = ()
 
     @property
     def is_choice(self) -> bool:

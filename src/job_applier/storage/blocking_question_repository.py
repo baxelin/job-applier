@@ -25,6 +25,10 @@ class BlockingQuestionRepository(ABC):
     def of_pending(self, jobs: Sequence[JobApplication]) -> Mapping[int, tuple[BlockingQuestion, ...]]:
         """As perguntas de cada vaga pendente de pergunta, por id. A vaga que falta é a que não dá para saber."""
 
+    @abstractmethod
+    def max_lengths(self) -> Mapping[str, int]:
+        """O menor limite de caracteres já visto em cada pergunta (QuestionKey.of), em qualquer vaga."""
+
 
 class SqliteBlockingQuestionRepository(BlockingQuestionRepository):
     """O registro só vale com o mesmo instante da vaga: a v0.1.0 muda a vaga sem mexer nesta tabela.
@@ -69,6 +73,17 @@ class SqliteBlockingQuestionRepository(BlockingQuestionRepository):
             for job in pending
         }
         return {job_id: questions for job_id, questions in found.items() if questions}
+
+    def max_lengths(self) -> Mapping[str, int]:
+        with self._database.connect() as connection:
+            rows = connection.execute(
+                "SELECT question, max_length FROM blocking_questions WHERE max_length IS NOT NULL"
+            ).fetchall()
+        limits: dict[str, int] = {}
+        for row in rows:
+            key = QuestionKey.of(row["question"])
+            limits[key] = min(row["max_length"], limits.get(key, row["max_length"]))
+        return limits
 
     @staticmethod
     def _recorded(row: sqlite3.Row) -> BlockingQuestion:

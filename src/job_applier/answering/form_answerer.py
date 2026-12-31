@@ -80,10 +80,14 @@ class FormAnswerer:
             return self._choice(field, candidates)
         return self._text(field, candidates[0])
 
-    def has_direct_answer(self, question: str) -> bool:
-        """Se a pergunta inteira tem uma resposta gravada (null não conta)."""
-        direct = self._direct_answers.get(QuestionKey.of(question))
-        return direct is not None and direct.answer is not None
+    def direct_answer(self, question: str) -> Answer | None:
+        """A resposta gravada para a pergunta inteira, inclusive null."""
+        return self._direct_answers.get(QuestionKey.of(question))
+
+    def direct_text(self, question: str, locale: Locale) -> str | None:
+        """O texto gravado para a pergunta inteira; null conta como sem resposta."""
+        direct = self.direct_answer(question)
+        return direct.answer.in_locale(locale) if direct and direct.answer else None
 
     def _candidates(self, field: FormField, application: JobApplication) -> list[str]:
         """Respostas possíveis, primeiro no idioma da vaga; opções podem vir no outro idioma.
@@ -94,7 +98,7 @@ class FormAnswerer:
         """
         question = field.question
         locale = Locale(application.locale)
-        direct = self._direct_answers.get(QuestionKey.of(question))
+        direct = self.direct_answer(question)
         if direct is not None:
             return self._ready_answer(direct, locale)
         if self._salary_filter.first_match_in(question):

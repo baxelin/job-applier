@@ -1,59 +1,47 @@
 {% extends "base.html" %}
+{% from "campo_resposta.html" import answer_field, many_script %}
 {% block title %}Perguntas pendentes · job-applier{% endblock %}
 {% block content %}
 <h1>Perguntas pendentes</h1>
 <p class="hint">Estas perguntas apareceram em formulários e o robô não soube responder, então as vagas ficaram esperando.
 Quando o formulário tinha opções, é só clicar na resposta. Nas outras, escreva como escreveria no formulário
-(para números, só o número, ex.: <strong>3</strong> ou <strong>2.5</strong>). A resposta vale para as próximas vezes que a pergunta aparecer.</p>
+(para números, só o número, ex.: <strong>3</strong> ou <strong>2.5</strong>). A resposta vale para as próximas vezes que a pergunta aparecer.
+Para rever ou corrigir o que você já respondeu, abra <a href="/respostas">Respostas</a>.</p>
 
 {% if saved %}<p class="flash ok">Resposta salva para "{{ saved }}".</p>{% endif %}
+{% if running %}<p class="flash alert">Tem um comando rodando, e ele começou com as respostas de antes. A mudança vale a partir do próximo.</p>{% endif %}
 {% if error %}<p class="flash alert">{{ error }}</p>{% endif %}
+{% if typed and failed_question not in summary.open_questions | map(attribute="question") %}
+<section class="card"><h2>{{ failed_question }}</h2><p class="meta">O que você tinha escrito:</p><p class="pre">{{ typed }}</p></section>
+{% endif %}
 
 {% for question in summary.open_questions %}
 <form class="card question" method="post" action="/perguntas">
   <h2>{{ question.question }}</h2>
   <p class="meta">Apareceu {{ question.occurrences }}x{% if question.last_company %}, última vez em {{ question.last_company }}{% if question.last_title %} ({{ question.last_title }}){% endif %}{% endif %}</p>
-  {% if question.max_length and not question.is_choice and question.is_answerable %}<p class="hint">Este campo aceita até {{ question.max_length }} caracteres.</p>{% endif %}
-  <input type="hidden" name="question" value="{{ question.question }}">
-  {% if not question.is_answerable %}
-  <p class="hint">O robô não preenche este tipo de campo (busca com sugestões). Candidate-se a esta vaga direto no LinkedIn.</p>
-  {% elif question.is_choice and question.allows_many %}
-  <p class="hint">Marque todas as que valem para você:</p>
-  <div class="choices">
-    {% for option in question.options %}<label><input type="checkbox" value="{{ option }}" class="many"> {{ option | option_label }}</label>{% endfor %}
-  </div>
-  <input type="hidden" name="answer" class="many-answer">
-  <button type="submit">Salvar resposta</button>
-  {% elif question.is_choice %}
-  <div class="choices">
-    {% for option in question.options %}<button type="submit" name="answer" value="{{ option }}" class="option">{{ option | option_label }}</button>{% endfor %}
-  </div>
-  {% elif question.is_number %}
-  <input type="text" name="answer" inputmode="decimal" pattern="[0-9]+([.][0-9]+)?" required
-    title="Só o número, como 3 ou 2.5" placeholder="Só o número">
-  <button type="submit">Salvar resposta</button>
-  {% else %}
-  <textarea name="answer" rows="2" required{% if question.max_length %} maxlength="{{ question.max_length }}"{% endif %} placeholder="Sua resposta"></textarea>
-  <button type="submit">Salvar resposta</button>
+  {% if question.misfits %}
+  <p>A sua resposta (<strong>{{ question.reply | option_label }}</strong>) não serve para estas vagas:</p>
+  <ul>{% for misfit in question.misfits %}<li>{{ misfit }}</li>{% endfor %}</ul>
   {% endif %}
+  <input type="hidden" name="question" value="{{ question.question }}">
+  <input type="hidden" name="version" value="{{ question.answer_version }}">
+  {{ answer_field(question, typed if typed and failed_question == question.question else question.reply if question.misfits) }}
 </form>
 {% else %}
-<p class="card ok">Nenhuma pergunta travando vagas.</p>
+<p class="card ok">Nenhuma pergunta esperando a sua resposta.</p>
 {% endfor %}
 
-<script>
-document.querySelectorAll("form.question").forEach((form) => {
-  const answer = form.querySelector(".many-answer");
-  if (!answer) return;
-  form.addEventListener("submit", (event) => {
-    const chosen = [...form.querySelectorAll("input.many:checked")].map((box) => box.value);
-    if (!chosen.length) {
-      event.preventDefault();
-      alert("Marque pelo menos uma opção.");
-      return;
-    }
-    answer.value = chosen.join(", ");
-  });
-});
-</script>
+{% if summary.answered_questions %}
+<h2 class="group">Já respondidas, esperando nova tentativa</h2>
+<p class="hint">Estas já têm resposta para todas as vagas que travaram. Elas saem daqui quando as vagas forem tentadas de novo, em <a href="/executar">Rodar</a>. Uma vaga só é tentada quando todas as perguntas dela têm resposta.</p>
+{% for question in summary.answered_questions %}
+<section class="card">
+  <h2>{{ question.question }}</h2>
+  <p class="pre">O robô vai responder: <strong>{{ question.reply | option_label }}</strong></p>
+  {% if question.answer_id %}<p><a class="button option" href="/respostas/editar?{{ {'id': question.answer_id} | urlencode }}">Editar</a></p>
+  {% else %}<p class="meta">A resposta vem de uma regra geral.</p>{% endif %}
+</section>
+{% endfor %}
+{% endif %}
+{{ many_script() }}
 {% endblock %}

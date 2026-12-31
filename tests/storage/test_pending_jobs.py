@@ -4,7 +4,9 @@ from datetime import datetime, timedelta
 
 import pytest
 
+from job_applier.answering.direct_answer import DirectAnswer
 from job_applier.answering.form_answerer import FormAnswerer
+from job_applier.answering.question_key import QuestionKey
 from job_applier.config.json_model_loader import DataFileNotFoundError
 from job_applier.models.answer_book import AnswerBook
 from job_applier.models.form_field import FieldKind, FieldOption, FormField
@@ -224,7 +226,7 @@ class TestOpenQuestions:
         block(second, FormField(kind=FieldKind.TEXT, question="Por que nós?", max_length=20), at=NOW + timedelta(hours=1))
 
         def opened() -> list[tuple[str, int | None]]:
-            listed = pending_jobs.open_questions(questions.list_all(), applications.list_all())
+            listed = pending_jobs.question_progress(questions.list_all(), applications.list_all()).waiting
             return [(question.question, question.max_length) for question in listed]
 
         both = opened()
@@ -233,6 +235,103 @@ class TestOpenQuestions:
         applications.mark_applied("1", "enviada", NOW)
 
         assert (both, only_first, opened()) == ([("Por que nós?", 20)], [("Por que nós?", 30)], [])
+
+
+class TestAnsweredQuestions:
+    """A pergunta só sai da lista de espera quando a resposta serve para todas as vagas que ela trava."""
+
+    @pytest.fixture
+    def progress(self, applications, questions, database, example_base_data):
+        def run(**answers: str):
+            data = example_base_data
+            given = [DirectAnswer.create(question, text, set()) for question, text in answers.items()]
+            book = data.answer_book.model_copy(update={"answers": [*data.answer_book.answers, *given]})
+            answerer = FormAnswerer(book, data.resume, data.glossary)
+            jobs = PendingJobs(SqliteBlockingQuestionRepository(database), lambda: answerer)
+            return jobs.question_progress(questions.list_all(), jobs.with_answers_checked(applications.list_all()))
+
+        return run
+
+    def test_an_answered_question_waits_for_the_retry_and_not_for_the_person(self, save, block, progress):
+        block(save(), text_field("Por que nós?"), text_field("Qual o seu hobby?"))
+
+        found = progress(**{"Por que nós?": "Produto"})
+
+        assert [question.question for question in found.waiting] == ["Qual o seu hobby?"]
+        [answered] = found.answered
+        assert (answered.question, answered.reply, answered.answer_id) == ("Por que nós?", "Produto", "por-que-nos")
+        assert answered.answer_version
+
+    def test_an_answer_that_does_not_fit_one_job_keeps_the_question_waiting(self, save, block, progress):
+        block(save("Folga"), FormField(kind=FieldKind.TEXT, question="Por que nós?", max_length=30))
+        block(save("Curta"), FormField(kind=FieldKind.TEXT, question="Por que nós?", max_length=5))
+
+        found = progress(**{"Por que nós?": "Produto"})
+
+        assert found.answered == ()
+        [waiting] = found.waiting
+        assert waiting.reply == "Produto"
+        [misfit] = waiting.misfits
+        assert "Curta" in misfit and "até 5 caracteres" in misfit and "tem 7" in misfit
+
+    @pytest.mark.parametrize(
+        ("field", "reason"),
+        [
+            (FormField(kind=FieldKind.NUMBER, question="Por que nós?"), "só aceita número"),
+            (choice("Por que nós?", "Yes", "No"), "opções"),
+        ],
+    )
+    def test_explains_why_the_answer_does_not_fit(self, save, block, progress, field, reason):
+        block(save(), field)
+
+        assert reason in progress(**{"Por que nós?": "Produto"}).waiting[0].misfits[0]
+
+    def test_a_general_rule_also_answers(self, save, block, progress):
+        block(save(), text_field(SALARY))
+
+        [answered] = progress().answered
+        assert (answered.reply, answered.answer_id) == ("3500", None)
+
+    def test_a_search_field_always_waits(self, save, block, progress):
+        block(save(), FormField(kind=FieldKind.TYPEAHEAD, question="Cidade?"))
+
+        assert [question.question for question in progress(**{"Cidade?": "São Paulo"}).waiting] == ["Cidade?"]
+
+    def test_every_waiting_job_has_a_question_on_the_list(
+        self, save, block, block_in_old_version, progress, applications, database, ready
+    ):
+        answers = {"Por que nós?": "Produto", "Qual o seu hobby?": "Ler"}
+        block(save("pronta"), text_field("Por que nós?"))
+        block(save("curta"), FormField(kind=FieldKind.TEXT, question="Por que nós?", max_length=5))
+        block(save("mista"), text_field("Qual o seu hobby?"), text_field("Outra?"))
+        block_in_old_version(save("antiga"), text_field(SALARY))
+
+        waiting = {QuestionKey.of(question.question) for question in progress(**answers).waiting}
+        blocking = SqliteBlockingQuestionRepository(database).of_pending(applications.list_all())
+        released = ready(**answers)
+
+        assert released == ["pronta"]
+        for job in applications.list_all():
+            has_waiting = any(QuestionKey.of(item.question) in waiting for item in blocking[job.id])
+            assert has_waiting or job.job_key in released
+
+    def test_an_old_record_that_cannot_be_checked_explains_itself(self, save, block_in_old_version, progress):
+        question = "Prefere React | Vue?"
+        block_in_old_version(save("Antiga"), text_field(question))
+
+        [waiting] = progress(**{question: "React"}).waiting
+
+        assert waiting.reply == "React" and "não dá para conferir" in waiting.misfits[0]
+
+    def test_an_unreadable_answer_book_keeps_everything_waiting(self, save, block, applications, questions, database):
+        block(save(), text_field(SALARY))
+
+        def missing():
+            raise DataFileNotFoundError("personal/respostas.json")
+
+        jobs = PendingJobs(SqliteBlockingQuestionRepository(database), missing)
+        found = jobs.question_progress(questions.list_all(), applications.list_all())
+        assert (len(found.waiting), found.answered) == (1, ())
 
 
 def test_the_table_of_the_vacancies_did_not_gain_columns(database, applications):

@@ -18,6 +18,7 @@ from job_applier.onboarding.candidate_profile import CandidateProfile
 from job_applier.onboarding.panel_answers import PanelAnswerKeeper
 from job_applier.onboarding.profile_error_translator import ProfileErrorTranslator
 from job_applier.onboarding.resume_builder import ProfileError, ResumeBuilder
+from job_applier.storage.text_file import TextFile
 
 
 class ProfileImporter:
@@ -110,8 +111,7 @@ class ProfileImporter:
         return path.with_name(f"{path.stem}.antes-de-importar-{moment:%Y-%m-%d_%H-%M-%S}{path.suffix}")
 
     def _write(self, path: Path, model: BaseModel, moment: datetime) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
         if path.exists():
             shutil.copy2(path, self._backup_name(path, moment))
         content = json.dumps(model.model_dump(mode="json", exclude_none=True), ensure_ascii=False, indent=2)
-        path.write_text(content + "\n", encoding="utf-8")
+        TextFile(path).replace(content + "\n")

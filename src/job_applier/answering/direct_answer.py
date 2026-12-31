@@ -1,5 +1,5 @@
 import re
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 
 from job_applier.answering.question_key import QuestionKey
 from job_applier.matching.text_normalizer import TextNormalizer
@@ -31,6 +31,28 @@ class DirectAnswer:
         if len(answer.patterns) != 1 or answer.answer is None:
             return False
         return re.fullmatch(rf"{cls._base_id(answer.patterns[0])}(-\d+)?", answer.id) is not None
+
+    @classmethod
+    def has_single_text(cls, answer: Answer) -> bool:
+        """Um texto só para os dois idiomas. A v0.1.0 gravava apenas o português."""
+        return cls.is_direct(answer) and answer.answer.en in (None, answer.answer.pt)
+
+    @staticmethod
+    def given_to(question: str, answers: Sequence[Answer]) -> Answer | None:
+        """A resposta com um padrão igual à pergunta inteira; vale a última, como no preenchimento dos formulários."""
+        key = QuestionKey.of(question)
+        return next(
+            (answer for answer in reversed(answers) if key in map(QuestionKey.of, answer.patterns)), None
+        )
+
+    @classmethod
+    def without_question(cls, question: str, answers: Sequence[Answer]) -> list[Answer]:
+        """Tira todas as respostas do painel à pergunta, para uma antiga não voltar a valer."""
+        key = QuestionKey.of(question)
+        return [
+            answer for answer in answers
+            if not (cls.is_direct(answer) and QuestionKey.of(answer.patterns[0]) == key)
+        ]
 
     @classmethod
     def with_free_id(cls, answer: Answer, taken_ids: Collection[str]) -> Answer:

@@ -9,6 +9,7 @@ header nav a:hover { color: var(--accent); }
 main { max-width: 860px; margin: 0 auto; padding: 1.5rem 2rem 3rem; }
 h1 { font-size: 1.6rem; }
 h2 { font-size: 1.1rem; margin: 0 0 0.5rem; }
+h2.group { margin-top: 1.6rem; }
 .card { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.2rem; margin: 1rem 0; }
 .card.ok { background: var(--ok); }
 .card.alert { background: var(--alert); }
@@ -33,6 +34,7 @@ button.danger { background: #d64545; }
 .choices { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.4rem 0; }
 .choices label { padding: 0.35rem 0.7rem; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
 button.option { margin-top: 0; color: var(--ink); background: #fff; border: 1px solid var(--accent); }
+button.option.chosen { color: #fff; background: var(--accent); }
 button.option:hover { color: #fff; background: var(--accent); filter: none; }
 .button { display: inline-block; padding: 0.5rem 1.1rem; color: #fff; background: var(--accent); border-radius: 6px; text-decoration: none; }
 .button.option { padding: 0.25rem 0.7rem; margin-right: 0.5rem; color: var(--ink); background: #fff; border: 1px solid var(--accent); }

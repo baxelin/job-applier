@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Respostas · job-applier{% endblock %}
+{% block content %}
+<h1>Apagar resposta</h1>
+{% if problem %}<p class="flash alert">{{ problem }}</p>{% endif %}
+{% if changed %}<p class="flash alert">Esta resposta mudou depois que você abriu a página, e nada foi apagado. Confira como ela está agora.</p>{% endif %}
+<form class="card" method="post" action="/respostas/apagar">
+  <h2>{{ answer.patterns[0] }}</h2>
+  <p class="pre">{{ answer.answer.pt | option_label }}</p>
+  <h2 class="group">O que acontece</h2>
+  <ul>
+    {% if effect.replies %}<li>O robô passa a responder pela regra geral: <strong>{{ effect.replies | map("option_label") | join(" ou ") }}</strong>.</li>
+    {% else %}<li>A pergunta fica sem resposta. Quando aparecer num formulário, a vaga espera por você.</li>{% endif %}
+    <li>O mesmo vale para perguntas maiores que contêm este texto.</li>
+    {% if effect.waiting_again %}<li>{{ effect.waiting_again | length }} {{ "vaga volta a esperar" if effect.waiting_again | length == 1 else "vagas voltam a esperar" }} a sua resposta:
+      <ul>{% for job in effect.waiting_again %}<li>{{ job.company }}: {{ job.title }}</li>{% endfor %}</ul></li>
+    {% else %}<li>Nenhuma vaga volta a esperar.</li>{% endif %}
+    <li>As candidaturas já enviadas não mudam. O arquivo é copiado antes, em <strong>personal/copias-das-respostas</strong>.</li>
+  </ul>
+  <input type="hidden" name="id" value="{{ answer.id }}">
+  <input type="hidden" name="version" value="{{ answer.version }}">
+  <div class="buttons"><button type="submit" class="danger">Apagar</button></div>
+</form>
+<p><a href="/respostas">Voltar sem mudar nada</a></p>
+{% endblock %}

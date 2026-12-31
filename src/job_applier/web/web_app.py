@@ -6,10 +6,12 @@ from urllib.parse import urlencode
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
+from job_applier.answering.option_matcher import OptionMatcher
 from job_applier.config.base_data_loader import BaseDataLoader
 from job_applier.config.json_model_loader import DataFileError
 from job_applier.cover_letter.cover_letters import CoverLetters
 from job_applier.models.application_labels import ApplicationLabels
+from job_applier.models.form_field import FieldOption
 from job_applier.models.job_application import UnknownQuestion
 from job_applier.onboarding.onboarding import Onboarding
 from job_applier.onboarding.resume_builder import ProfileError
@@ -23,7 +25,10 @@ from job_applier.storage.database_backups import DatabaseUpdateError
 from job_applier.storage.job_marker import JobMarker
 from job_applier.storage.pending_jobs import PendingJobs
 from job_applier.storage.saved_job_search import SavedJobSearch
-from job_applier.web.answer_book_editor import AnswerBookEditError, AnswerBookEditor
+from job_applier.storage.question_fields import QuestionFields
+from job_applier.web.answer_book_editor import AnswerBookEditError, AnswerBookEditor, AnswerChangedError
+from job_applier.web.answer_effects import AnswerEffects
+from job_applier.web.answer_pages import AnswerPages
 from job_applier.web.command_runner import CommandRunner, RunnerError
 from job_applier.web.company_response_pages import CompanyResponsePages
 from job_applier.web.cover_letter_pages import CoverLetterPages
@@ -40,7 +45,7 @@ logger = logging.getLogger(__name__)
 
 class WebApp:
     """Interface no navegador: painel do dia, perfil (onboarding), botões para rodar os comandos,
-    vagas, estatísticas, o que estudar, perguntas que travam vagas e cartas de apresentação."""
+    vagas, estatísticas, o que estudar, perguntas que travam vagas, respostas e cartas de apresentação."""
 
     TEMPLATES_DIR = Path(__file__).parent / "templates"
     OPTION_TRANSLATIONS = {"Yes": "Sim", "No": "Não"}
@@ -62,6 +67,9 @@ class WebApp:
         statistics: StatisticsBuilder,
         study_guide: StudyGuideBuilder,
         pending_jobs: PendingJobs,
+        question_fields: QuestionFields,
+        answer_effects: AnswerEffects,
+        is_busy: Callable[[], bool],
         today: Callable[[], date] = date.today,
     ) -> None:
         self._data_folder = data_folder
@@ -71,10 +79,12 @@ class WebApp:
         self._summary_builder = summary_builder
         self._answer_editor = answer_editor
         self._today = today
+        self._is_busy = is_busy
         self._templates = Environment(
             loader=FileSystemLoader(self.TEMPLATES_DIR), autoescape=select_autoescape(["html"])
         )
         self._templates.filters["option_label"] = self._option_label
+        self._templates.filters["chosen_options"] = self._chosen_options
         self._templates.filters["web_link"] = WebLink.safe
         self._router = Router()
         self._router.get("/", self._dashboard)
@@ -87,6 +97,9 @@ class WebApp:
         self._router.post("/executar/parar", self._stop_command)
         self._router.get("/executar/andamento", self._command_progress)
         self._router.get("/estilo.css", self._stylesheet)
+        AnswerPages(
+            answer_editor, question_fields, answer_effects, base_data_loader, is_busy, self._page_with_menu
+        ).register(self._router)
         CoverLetterPages(cover_letters, saved_jobs, self._page_with_menu).register(self._router)
         JobPages(
             applications, saved_resumes, base_data_loader, study_guide, pending_jobs, self._page_with_menu, today
@@ -110,36 +123,35 @@ class WebApp:
         )
 
     def _questions(self, request: Request) -> Response:
-        summary = self._summary_builder.build(self._today())
-        return self._page(
-            "perguntas.html",
-            summary=summary,
-            saved=request.query.get("salva"),
-            error=request.query.get("erro"),
-            failed_question=request.query.get("pergunta"),
-        )
+        return self._questions_page(saved=request.query.get("salva"), running="rodando" in request.query)
+
+    def _questions_page(self, status: int = 200, **context: object) -> Response:
+        return self._page_with_menu("perguntas.html", status, **context)
 
     def _answer_question(self, request: Request) -> Response:
-        question = request.form.get("question", "")
+        question, typed = request.form.get("question", ""), request.form.get("answer", "")
+        pending = self._pending_question(question)
         try:
-            pending = self._pending_question(question)
             self._answer_editor.add(
                 question,
-                request.form.get("answer", ""),
+                typed,
                 pending.field_kind if pending else None,
                 pending.max_length if pending else None,
+                request.form.get("version", ""),
             )
         except AnswerBookEditError as error:
-            return Response.redirect(f"/perguntas?{urlencode({'erro': str(error), 'pergunta': question})}")
-        except FileNotFoundError:
-            message = "Ainda não existe respostas.json: faça o onboarding (entrevista e importar) antes."
-            return Response.redirect(f"/perguntas?{urlencode({'erro': message, 'pergunta': question})}")
-        return Response.redirect(f"/perguntas?{urlencode({'salva': question})}")
+            return self._questions_page(400, error=str(error), failed_question=question, typed=typed)
+        except AnswerChangedError:
+            message = "Esta pergunta foi respondida ou mudou depois que você abriu a página. Nada foi gravado agora."
+            return self._questions_page(409, error=message, failed_question=question, typed=typed)
+        notice = {"salva": question, **({"rodando": "1"} if self._is_busy() else {})}
+        return Response.redirect(f"/perguntas?{urlencode(notice)}")
 
     def _pending_question(self, question: str) -> UnknownQuestion | None:
-        """O que se sabe do campo em que a pergunta apareceu; None quando ela já não está pendente."""
-        pending = self._summary_builder.build(self._today()).open_questions
-        return next((item for item in pending if item.question == question), None)
+        """O que se sabe do campo em que a pergunta apareceu; None quando ela já não trava nenhuma vaga."""
+        summary = self._summary_builder.build(self._today())
+        listed = (*summary.open_questions, *summary.answered_questions)
+        return next((item for item in listed if item.question == question), None)
 
     def _profile_page(self, request: Request) -> Response:
         return self._render_profile_page(imported=request.query.get("importado") == "1")
@@ -217,6 +229,12 @@ class WebApp:
     def _option_label(cls, option: str) -> str:
         """Texto do botão: Sim/Não no lugar de Yes/No, que aparecem até em formulários em português."""
         return cls.OPTION_TRANSLATIONS.get(option, option)
+
+    @staticmethod
+    def _chosen_options(options: Sequence[str], answer: str) -> list[str]:
+        """As opções que a resposta gravada marca, pela mesma regra que preenche o formulário."""
+        fields = [FieldOption(label=label, control=label) for label in options]
+        return [option.label for option in OptionMatcher().pick_many(fields, [answer])]
 
     def _page_with_menu(self, name: str, status: int = 200, **context: object) -> Response:
         """Página com o resumo do dia, de onde o menu tira o número de perguntas pendentes."""

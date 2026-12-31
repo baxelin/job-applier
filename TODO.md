@@ -33,7 +33,7 @@ Itens marcados com **(testado)** foram reproduzidos; os outros problemas vieram 
 - [x] Estatísticas: envios por semana, taxa de resposta por busca, área e plataforma, e motivos mais comuns de vaga ignorada.
 - [x] Termos mais pedidos que faltam no CV, somando as vagas do banco, para orientar os estudos e a revisão do glossário.
 - [x] Repetir só as vagas pendentes cujas perguntas já têm resposta, em vez de reabrir todas.
-- [ ] Rever, editar e apagar respostas pelo painel; esconder da lista a pergunta já respondida que espera nova tentativa.
+- [x] Rever, editar e apagar respostas pelo painel; esconder da lista a pergunta já respondida que espera nova tentativa.
 - [ ] Escolher se o robô mantém ou desmarca "Seguir a empresa" (hoje fica como o LinkedIn deixou).
 
 ## Facilitar para novos usuários

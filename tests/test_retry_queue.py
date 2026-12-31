@@ -112,6 +112,21 @@ class TestSubmissionQueue:
         assert queue("aplicar", "--repetir-pendentes") == ["ensaiada", "nova", "respondida"]
         assert set(queue("aplicar", "--repetir-todas")[2:]) == {"respondida", "meio-respondida", "sem-saber"}
 
+    def test_deleting_the_answer_takes_the_job_out_of_the_queue(self, root, loader, save, answer, queue):
+        for status in NEVER_SENT:
+            save(status.value, status, asked=(text_field(QUESTION),))
+        save("respondida", PENDING, asked=(text_field(QUESTION),))
+        answer()
+        editor = AnswerBookEditor(root / "personal" / "respostas.json", loader)
+        given = editor.read().answers[-1]
+        editor.edit(given.id, given.version, "Outro motivo")
+        edited = queue("aplicar", "--repetir-pendentes")
+        given = editor.read().answers[-1]
+
+        editor.delete(given.id, given.version)
+
+        assert (edited, queue("aplicar", "--repetir-pendentes")) == (["respondida"], [])
+
     def test_the_limit_counts_only_the_jobs_that_will_open(self, save, answer, queue):
         save("travada", PENDING, asked=(text_field("Outra pergunta sem resposta?"),), fit_percentage=99)
         save("respondida", PENDING, asked=(text_field(QUESTION),), fit_percentage=10)

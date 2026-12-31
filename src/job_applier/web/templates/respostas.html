@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Respostas · job-applier{% endblock %}
+{% macro texts(answer) %}
+  <p class="pre">{{ answer.answer.pt | option_label }}</p>
+  {% if answer.answer.en and answer.answer.en != answer.answer.pt %}<p class="pre meta">Em inglês: {{ answer.answer.en }}</p>{% endif %}
+{% endmacro %}
+{% macro triggers(answer) %}<p class="meta">Vale para perguntas com: {{ answer.patterns | join(" · ") }}</p>{% endmacro %}
+{% macro edit_link(answer, label="Editar") %}<a class="button option" href="/respostas/editar?{{ {'id': answer.id} | urlencode }}">{{ label }}</a>{% endmacro %}
+{% block content %}
+<h1>Respostas</h1>
+<p class="hint">É o que o robô usa para preencher os formulários. O que você mudar aqui vale para as próximas candidaturas; as já enviadas não mudam.</p>
+
+{% if saved %}<p class="flash ok">Resposta salva para "{{ saved }}".</p>{% endif %}
+{% if deleted %}<p class="flash ok">Resposta para "{{ deleted }}" apagada.</p>{% endif %}
+{% if waiting_again %}<p class="flash alert">{{ waiting_again }} {{ "vaga voltou" if waiting_again == 1 else "vagas voltaram" }} a esperar: <a href="/perguntas">responder as perguntas</a>.</p>{% endif %}
+{% if running %}<p class="flash alert">Tem um comando rodando, e ele começou com as respostas de antes. A mudança vale a partir do próximo.</p>{% endif %}
+{% if problem %}<p class="flash alert">{{ problem }}</p>{% endif %}
+{% if typed %}<section class="card"><p class="meta">O que você tinha escrito:</p><p class="pre">{{ typed }}</p></section>{% endif %}
+
+{% if answers %}
+<form class="search" method="get" action="/respostas">
+  <input type="search" name="busca" value="{{ answers.text }}" placeholder="Procurar na pergunta ou na resposta" aria-label="Procurar">
+  <button type="submit">Procurar</button>
+</form>
+{% if answers.text and answers.is_empty %}<p class="card">Nada encontrado. <a href="/respostas">Ver todas</a></p>{% endif %}
+
+<h2 class="group">Dadas por você no painel</h2>
+{% for answer in answers.from_panel %}
+<section class="card">
+  <h2>{{ answer.patterns[0] }}</h2>
+  {{ texts(answer) }}
+  <p>{{ edit_link(answer) }}<a class="button option" href="/respostas/apagar?{{ {'id': answer.id} | urlencode }}">Apagar</a></p>
+</section>
+{% else %}
+<p class="hint">Nenhuma{% if answers.text %} com essa busca{% else %} ainda. Elas aparecem aqui quando você responde em <a href="/perguntas">Perguntas pendentes</a>{% endif %}.</p>
+{% endfor %}
+
+<h2 class="group">Respostas prontas</h2>
+<p class="hint">Vieram da entrevista ou foram escritas no arquivo. Cada uma vale para todas as perguntas com os trechos indicados, por isso dá para mudar o texto, mas não apagar. Se você importar o perfil de novo, passa a valer o que a entrevista disser.</p>
+{% for answer in answers.ready %}
+<section class="card">
+  {{ texts(answer) }}
+  {{ triggers(answer) }}
+  <p>{{ edit_link(answer) }}</p>
+</section>
+{% else %}<p class="hint">Nenhuma.</p>{% endfor %}
+
+<h2 class="group">O robô não responde, de propósito</h2>
+<p class="hint">Perguntas com estes trechos deixam a vaga esperando por você.</p>
+{% for answer in answers.silent %}
+<section class="card">
+  {{ triggers(answer) }}
+  <p>{{ edit_link(answer, "Escrever uma resposta") }}</p>
+</section>
+{% else %}<p class="hint">Nenhuma.</p>{% endfor %}
+
+<h2 class="group">Regras calculadas</h2>
+<section class="card">
+  <p>Só para consulta: aqui não dá para mudar.</p>
+  <ul>
+    <li>Pretensão salarial: R$ {{ "{:,}".format(answers.salary.default).replace(",", ".") }} quando a vaga não informa faixa, e nunca menos de R$ {{ "{:,}".format(answers.salary.minimum).replace(",", ".") }}. Para PJ, os valores são multiplicados por {{ answers.salary.contractor_multiplier | string | replace(".", ",") }}.</li>
+    <li>Anos de experiência com uma tecnologia: vêm do seu currículo.</li>
+    {% for area in answers.skill_years.areas %}<li>{{ "%g" | format(area.years) | replace(".", ",") }} anos em perguntas com: {{ area.patterns | join(" · ") }}</li>{% endfor %}
+    <li>Trabalho remoto, híbrido ou presencial: depende da cidade da vaga e das cidades que você aceita.</li>
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "campo_resposta.html" import answer_field, many_script %}
+{% block title %}Respostas · job-applier{% endblock %}
+{% block content %}
+<h1>{{ "Editar resposta" if answer.answer else "Escrever uma resposta" }}</h1>
+{% if problem %}<p class="flash alert">{{ problem }}</p>{% endif %}
+{% if changed %}
+<p class="flash alert">Esta resposta mudou depois que você abriu a página, e nada foi gravado. Agora ela é: <strong>{{ answer.answer.pt | option_label if answer.answer else "sem resposta" }}</strong>. O que você digitou está abaixo; se salvar, vale o seu texto.</p>
+{% endif %}
+<form class="card question" method="post" action="/respostas/editar">
+  <h2>{{ answer.patterns[0] }}</h2>
+  {% if not single_text %}<p class="meta">Vale para todas as perguntas com: {{ answer.patterns | join(" · ") }}</p>{% endif %}
+  {% if not answer.answer %}
+  <p class="flash alert">Hoje o robô não responde estas perguntas, de propósito. Com uma resposta aqui, ele passa a usar o mesmo texto em todas elas, em qualquer vaga. Se a resposta certa depende do país, como autorização de trabalho e visto, deixe como está.</p>
+  <p><label><input type="checkbox" name="confirmed" value="1" required> Entendi, e a resposta vale para todas</label></p>
+  {% elif single_text and (not field or not field.field_kind) %}
+  <p class="hint">Não sei que tipo de campo o formulário tinha. Se ele só aceitar número ou tiver limite de caracteres, a vaga pode travar de novo.</p>
+  {% endif %}
+  <input type="hidden" name="id" value="{{ answer.id }}">
+  <input type="hidden" name="version" value="{{ answer.version }}">
+  {% if asks_english %}
+  <p class="meta">Em português:</p>
+  {% call answer_field(field, text) %}<p class="meta">Em inglês, para vagas em inglês:</p>
+  <textarea name="english" rows="2" placeholder="A resposta em inglês">{{ english }}</textarea>{% endcall %}
+  {% else %}
+  {{ answer_field(field, text) }}
+  {% endif %}
+</form>
+<p><a href="/respostas">Voltar sem mudar nada</a></p>
+{{ many_script() }}
+{% endblock %}

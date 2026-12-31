@@ -20,6 +20,19 @@ class BlockingQuestion(StrictModel):
         """Falta algo que decide se a resposta serve: o tipo ou, num campo de texto, o limite de caracteres."""
         return not self.is_complete and self.field_kind in (None, FieldKind.TEXT, FieldKind.LONG_TEXT)
 
+    def why_unfit(self, text: str) -> str:
+        """Por que o campo não aceita uma resposta gravada, para a pessoa saber o que mudar."""
+        kind = self.field_kind or FieldKind.TEXT
+        if not kind.is_answerable:
+            return "o robô não preenche este tipo de campo"
+        if not kind.accepts_text(text):
+            return "o campo só aceita número"
+        if kind in FieldKind.choices():
+            return f"nenhuma das opções corresponde à resposta: {', '.join(self.options)}"
+        if self.max_length is not None and len(text) > self.max_length:
+            return f"o campo aceita até {self.max_length} caracteres, e a resposta tem {len(text)}"
+        return "a resposta não serve para o campo"
+
     def to_field(self) -> FormField:
         """O campo como estava no formulário; sem o tipo, vale como texto."""
         return FormField(

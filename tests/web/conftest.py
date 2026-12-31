@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from job_applier.answering.form_answerer import FormAnswerer
 from job_applier.config.json_model_loader import DataFileNotFoundError
 from job_applier.models.company_response import ResponseStage
 from job_applier.models.form_field import FieldKind
@@ -15,12 +16,16 @@ from job_applier.storage.company_response_repository import SqliteCompanyRespons
 from job_applier.storage.company_responses import CompanyResponses
 from job_applier.reporting.statistics import StatisticsBuilder
 from job_applier.reporting.study_guide import StudyGuideBuilder
+from job_applier.storage.blocking_question_repository import SqliteBlockingQuestionRepository
+from job_applier.storage.question_fields import QuestionFields
+from job_applier.storage.unknown_question_repository import SqliteUnknownQuestionRepository
 from job_applier.storage.job_discovery_repository import SqliteJobDiscoveryRepository
 from job_applier.storage.job_marker import JobMarker
 from job_applier.storage.job_marking_repository import SqliteJobMarkingRepository
 from job_applier.storage.report_refresher import ReportRefresher
 from job_applier.storage.saved_job_search import SavedJobSearch
 from job_applier.web.answer_book_editor import AnswerBookEditor
+from job_applier.web.answer_effects import AnswerEffects
 from job_applier.web.command_runner import RunnerError, RunProgress
 from job_applier.web.web_app import WebApp
 from tests.cover_letter.conftest import exporter, letters, make_letters  # noqa: F401 (fixtures)
@@ -45,7 +50,9 @@ class FakeSummaryBuilder:
         self, questions: tuple[UnknownQuestion, ...] = (), unconfirmed: tuple[JobApplication, ...] = (),
         to_check: tuple[JobApplication, ...] = (), inhire_pending: int = 0,
         manual_pending: int = 0, failed: tuple[JobApplication, ...] = (), without_response: int = 0, interviews: int = 0,
+        answered: tuple[UnknownQuestion, ...] = (),
     ) -> None:
+        self._answered = answered
         self._without_response = without_response
         self._interviews = interviews
         self._manual_pending = manual_pending
@@ -61,6 +68,7 @@ class FakeSummaryBuilder:
             inhire_question_pending=0, to_check=self._to_check, question_pending=len(self._questions), question_answered=0,
             inhire_question_answered=0,
             unconfirmed=self._unconfirmed, failed=self._failed, open_questions=self._questions,
+            answered_questions=self._answered,
             without_response=self._without_response, responses={ResponseStage.INTERVIEW: self._interviews},
             responses_of_the_day=(),
         )
@@ -140,10 +148,15 @@ def make_app(
     answers_path, example_base_data, runner, onboarding, letters, applications, database, pending_jobs, tmp_path,
 ):  # noqa: F811
     default_letters = letters
+    questions_repository = SqliteUnknownQuestionRepository(database)
+
+    def answerer_for(book) -> FormAnswerer:
+        return FormAnswerer(book, example_base_data.resume, example_base_data.glossary)
 
     def make(
         questions=(), base_data=example_base_data, unconfirmed=(), to_check=(), letters=default_letters,
         inhire_pending=0, manual_pending=0, failed=(), busy=False, without_response=0, interviews=0,
+        answered=(),
     ) -> WebApp:
         loader = FakeBaseDataLoader(base_data)
         report = ReportRefresher(lambda: None, is_busy=lambda: busy)
@@ -154,7 +167,8 @@ def make_app(
         return WebApp(
             loader,
             FakeSummaryBuilder(
-                questions, unconfirmed, to_check, inhire_pending, manual_pending, failed, without_response, interviews
+                questions, unconfirmed, to_check, inhire_pending, manual_pending, failed, without_response, interviews,
+                answered,
             ),
             AnswerBookEditor(answers_path, loader), runner, onboarding, Path("D:/dados/jhenyfer"), letters,
             SavedJobSearch(applications), applications, SavedResumes(tmp_path),
@@ -163,6 +177,9 @@ def make_app(
             StatisticsBuilder(applications, SqliteJobDiscoveryRepository(database)),
             StudyGuideBuilder(applications, loader),
             pending_jobs,
+            QuestionFields(questions_repository, SqliteBlockingQuestionRepository(database)),
+            AnswerEffects(applications, pending_jobs, answerer_for),
+            is_busy=lambda: busy,
             today=lambda: TODAY,
         )
 

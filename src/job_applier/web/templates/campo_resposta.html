@@ -1,0 +1,47 @@
+{# O campo certo para responder: botões, caixas, número ou texto. field é o que se sabe do formulário (ou nada). #}
+{% macro answer_field(field, text) %}
+  {% if field and field.max_length and not field.is_choice and field.is_answerable %}<p class="hint">Este campo aceita até {{ field.max_length }} caracteres.</p>{% endif %}
+  {% if field and not field.is_answerable %}
+  <p class="hint">O robô não preenche este tipo de campo (busca com sugestões). Candidate-se a esta vaga direto no LinkedIn.</p>
+  {% elif field and field.is_choice %}
+  {% set chosen = field.options | chosen_options(text) if text else [] %}
+  {% if field.allows_many %}
+  <p class="hint">Marque todas as que valem para você:</p>
+  <div class="choices">
+    {% for option in field.options %}<label><input type="checkbox" value="{{ option }}" class="many"{% if option in chosen %} checked{% endif %}> {{ option | option_label }}</label>{% endfor %}
+  </div>
+  <input type="hidden" name="answer" class="many-answer">
+  <button type="submit">Salvar resposta</button>
+  {% else %}
+  <div class="choices">
+    {% for option in field.options %}<button type="submit" name="answer" value="{{ option }}" class="option{% if option in chosen %} chosen{% endif %}">{{ option | option_label }}</button>{% endfor %}
+  </div>
+  {% endif %}
+  {% elif field and field.is_number %}
+  <input type="text" name="answer" inputmode="decimal" pattern="[0-9]+([.][0-9]+)?" required
+    title="Só o número, como 3 ou 2.5" placeholder="Só o número"{% if text %} value="{{ text }}"{% endif %}>
+  <button type="submit">Salvar resposta</button>
+  {% else %}
+  <textarea name="answer" rows="2" required{% if field and field.max_length %} maxlength="{{ field.max_length }}"{% endif %} placeholder="Sua resposta">{{ text or "" }}</textarea>
+  {{ caller() if caller else "" }}
+  <button type="submit">Salvar resposta</button>
+  {% endif %}
+{% endmacro %}
+
+{% macro many_script() %}
+<script>
+document.querySelectorAll("form.question").forEach((form) => {
+  const answer = form.querySelector(".many-answer");
+  if (!answer) return;
+  form.addEventListener("submit", (event) => {
+    const chosen = [...form.querySelectorAll("input.many:checked")].map((box) => box.value);
+    if (!chosen.length) {
+      event.preventDefault();
+      alert("Marque pelo menos uma opção.");
+      return;
+    }
+    answer.value = chosen.join(", ");
+  });
+});
+</script>
+{% endmacro %}

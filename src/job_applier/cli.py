@@ -63,6 +63,7 @@ from job_applier.storage.job_marker import JobMarker
 from job_applier.storage.job_marking_repository import SqliteJobMarkingRepository
 from job_applier.storage.saved_job_search import SavedJobSearch
 from job_applier.storage.pending_jobs import PendingJobs, RetryScope
+from job_applier.storage.question_fields import QuestionFields
 from job_applier.storage.report_refresher import ReportRefresher
 from job_applier.storage.scan_run_repository import SqliteScanRunRepository
 from job_applier.storage.search_progress_repository import SqliteSearchProgressRepository
@@ -71,6 +72,7 @@ from job_applier.storage.unreadable_job_repository import SqliteUnreadableJobRep
 from job_applier.stop_request import StopRequestWatcher
 from job_applier.termination import TerminationRequested, TerminationSignal
 from job_applier.web.answer_book_editor import AnswerBookEditor
+from job_applier.web.answer_effects import AnswerEffects
 from job_applier.web.command_runner import CommandRunner, ProgramLauncher
 from job_applier.web.open_panel import OpenPanel
 from job_applier.web.server import LocalWebServer
@@ -291,6 +293,15 @@ class CommandLine:
             StatisticsBuilder(applications, self._discoveries()),
             StudyGuideBuilder(applications, self._base_data_loader()),
             self._pending_jobs(),
+            QuestionFields(
+                SqliteUnknownQuestionRepository(self._database), SqliteBlockingQuestionRepository(self._database)
+            ),
+            AnswerEffects(
+                applications,
+                self._pending_jobs(),
+                lambda book: self._form_answerer(self._base_data_loader().load_with(book)),
+            ),
+            is_busy=self._browser_lock().is_busy,
         )
 
         def open_server() -> LocalWebServer:

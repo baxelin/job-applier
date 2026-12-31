@@ -124,6 +124,22 @@ class TestDailySummaryBuilder:
         assert [question.question for question in builder.build(DAY).open_questions] == ["Ainda sem resposta"]
 
 
+    def test_an_answered_question_no_longer_waits_for_the_person(self, builder, applications, tmp_path):
+        tracker = tracker_for(tmp_path, now=lambda: TODAY)
+        tracker.record_unknown_questions(
+            save(applications, "1"), [text_field("Qual a sua pretensão salarial?"), text_field("Ainda sem resposta")]
+        )
+
+        summary = builder.build(DAY)
+
+        assert [question.question for question in summary.open_questions] == ["Ainda sem resposta"]
+        assert [question.question for question in summary.answered_questions] == ["Qual a sua pretensão salarial?"]
+        assert (summary.question_answered, summary.question_waiting) == (0, 1)
+        text = DailyReportText().render(summary)
+        assert "Perguntas já respondidas, esperando nova tentativa: 1" in text
+        assert '"Qual a sua pretensão salarial?"' not in text and '"Ainda sem resposta"' in text
+
+
 class TestDailyReportText:
     def test_shows_sent_jobs_pending_work_and_blocking_questions(self, builder, applications, questions):
         save(applications, "1", status=ApplicationStatus.APPLIED, applied_at=TODAY, title="Dev Python")

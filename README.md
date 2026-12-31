@@ -134,8 +134,26 @@ Abra o `job-applier.exe`, vá em **Rodar** e escolha o que fazer. A janela do Fi
 
 Depois de cada rodada, veja o que ficou para você:
 
-- **Perguntas pendentes:** responda uma vez e a resposta vale para as próximas vagas. O **Painel** mostra quantas vagas travadas já têm todas as respostas e quantas ainda esperam por você; o botão de tentar de novo abre só as primeiras. Uma vaga pode travar outra vez se o formulário tiver uma pergunta nova mais adiante. Quando o campo tiver limite de caracteres, ou só puder ser preenchido no LinkedIn, a tela avisa.
+- **Perguntas pendentes:** responda uma vez e a resposta vale para as próximas vagas. O **Painel** mostra quantas vagas travadas já têm todas as respostas e quantas ainda esperam por você; o botão de tentar de novo abre só as primeiras. Uma vaga pode travar outra vez se o formulário tiver uma pergunta nova mais adiante. Quando o campo tiver limite de caracteres, ou só puder ser preenchido no LinkedIn, a tela avisa. Depois de respondida, a pergunta vai para **Já respondidas, esperando nova tentativa**, no fim da tela. Se a resposta não servir para alguma vaga, ela continua na lista, com o motivo.
+- **Respostas:** para rever ou corrigir o que o robô responde, veja [Rever, editar e apagar respostas](#rever-editar-e-apagar-respostas).
 - **Vagas no site da empresa:** no **Painel**, clique em **abrir a lista**. Cada vaga traz o link do site e o currículo para baixar, já com o nome certo para enviar.
+
+### Rever, editar e apagar respostas
+
+Abra **Respostas** no painel. A busca procura na pergunta e na resposta.
+
+| Grupo | O que dá para fazer |
+| --- | --- |
+| **Dadas por você no painel** | Editar e apagar |
+| **Respostas prontas** (da entrevista ou escritas no arquivo) | Editar o texto. Cada uma vale para várias perguntas, por isso não dá para apagar |
+| **O robô não responde, de propósito** | Escrever uma resposta, que passa a valer para todas as perguntas com aqueles trechos. Se a resposta certa depende do país da vaga, deixe como está |
+| **Regras calculadas** (salário, anos de experiência e local) | Só consultar |
+
+- Antes de apagar, a tela mostra o que o robô vai responder no lugar e quais vagas voltam a esperar por você.
+- A mudança vale para as próximas candidaturas. Se um comando estiver rodando, vale a partir do próximo.
+- Se a resposta mudou em outra aba, nada é gravado, e o que você digitou continua na tela.
+- Antes de cada edição ou exclusão, o arquivo é copiado para `personal\copias-das-respostas`. Ficam as 10 cópias mais novas.
+- Se você importar o perfil de novo, as respostas prontas voltam a ser as da entrevista. As dadas no painel continuam, a não ser que a entrevista nova responda a mesma coisa de outro jeito.
 
 ### Ver as suas vagas
 

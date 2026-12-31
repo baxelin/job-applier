@@ -29,6 +29,7 @@ class DailySummary:
     unconfirmed: tuple[JobApplication, ...]
     failed: tuple[JobApplication, ...]
     open_questions: tuple[UnknownQuestion, ...]
+    answered_questions: tuple[UnknownQuestion, ...]
     without_response: int
     responses: Mapping[ResponseStage, int]
     responses_of_the_day: tuple[tuple[JobApplication, CompanyResponse], ...]
@@ -72,6 +73,7 @@ class DailySummaryBuilder:
         inhire_new = self._count(inhire, ApplicationStatus.MANUAL_APPLICATION_PENDING)
         inhire_with_question = self._count(inhire, ApplicationStatus.UNKNOWN_QUESTION_PENDING)
         to_check = tuple(item for item in records if item.needs_apply_check)
+        progress = self._pending_jobs.question_progress(self._questions.list_all(), records)
         seen_today = [item for item in records if item.created_at.date() == day]
         return DailySummary(
             day=day,
@@ -88,7 +90,8 @@ class DailySummaryBuilder:
             inhire_question_answered=sum(item.can_be_retried and item.is_on_inhire for item in records),
             unconfirmed=self._with_status(records, ApplicationStatus.SUBMISSION_STARTED),
             failed=self._with_status(records, ApplicationStatus.FAILED),
-            open_questions=self._pending_jobs.open_questions(self._questions.list_all(), records),
+            open_questions=progress.waiting,
+            answered_questions=progress.answered,
             without_response=sum(item.awaits_response for item in records),
             responses={
                 stage: sum(item.response is not None and item.response.stage is stage for item in records)

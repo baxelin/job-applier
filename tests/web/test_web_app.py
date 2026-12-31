@@ -104,7 +104,7 @@ class TestQuestions:
     def test_explains_why_the_answer_was_not_saved(self, make_app):
         response = make_app()(Request("POST", "/perguntas", form={"question": "Possui CNH?", "answer": " "}))
 
-        assert redirect_query(response)["erro"] == ["Escreva a resposta antes de salvar."]
+        assert response.status == 400 and "Escreva a resposta antes de salvar." in html(response)
 
     def test_a_number_field_refuses_text(self, make_app, answers_path):
         before = answers_path.read_text(encoding="utf-8")
@@ -112,7 +112,7 @@ class TestQuestions:
 
         response = app(Request("POST", "/perguntas", form={"question": "Anos com Excel?", "answer": "3 anos"}))
 
-        assert "só aceita número" in redirect_query(response)["erro"][0]
+        assert "só aceita número" in html(response) and 'value="3 anos"' in html(response)
         assert answers_path.read_text(encoding="utf-8") == before
 
     def test_an_answer_longer_than_the_field_is_refused_with_the_limit(self, make_app, answers_path):
@@ -123,7 +123,7 @@ class TestQuestions:
         refused = app(Request("POST", "/perguntas", form={"question": "Nível de inglês?", "answer": "a" * 21}))
 
         assert "até 20 caracteres" in page and 'maxlength="20"' in page
-        assert "até 20 caracteres" in redirect_query(refused)["erro"][0]
+        assert "a sua resposta tem 21" in html(refused) and "a" * 21 in html(refused)
         assert answers_path.read_text(encoding="utf-8") == before
         accepted = app(Request("POST", "/perguntas", form={"question": "Nível de inglês?", "answer": "a" * 20}))
         assert "salva" in redirect_query(accepted)
@@ -147,12 +147,46 @@ class TestQuestions:
 
         response = make_app()(Request("POST", "/perguntas", form={"question": "Possui CNH?", "answer": "Sim"}))
 
-        assert "faça o onboarding" in redirect_query(response)["erro"][0]
+        assert "faça o onboarding" in html(response)
 
     def test_shows_messages_from_the_redirect(self, make_app):
         page = html(make_app()(Request("GET", "/perguntas", query={"salva": "Possui CNH?"})))
 
         assert 'Resposta salva para "Possui CNH?".' in page
+
+
+class TestAnsweredQuestions:
+    def test_they_leave_the_list_and_the_menu_number(self, make_app):
+        done = question("Possui CNH?").model_copy(
+            update={"reply": "Sim, <B>", "answer_id": "possui-cnh", "answer_version": "x"}
+        )
+
+        page = html(make_app(questions=(question("Tem hobby?"),), answered=(done,))(Request("GET", "/perguntas")))
+
+        assert '<span class="badge">1</span>' in page
+        waiting, answered = page.split("Já respondidas, esperando nova tentativa")
+        assert "Possui CNH?" not in waiting and "Possui CNH?" in answered
+        assert "Sim, &lt;B&gt;" in answered and 'href="/respostas/editar?id=possui-cnh"' in answered
+
+    def test_an_answer_that_does_not_fit_shows_the_reason_and_the_current_text(self, make_app):
+        asked = question("Nível de inglês?", kind=FieldKind.TEXT, max_length=5).model_copy(
+            update={"reply": "Avançado", "answer_version": "abc", "misfits": ("Petz: aceita até 5 caracteres",)}
+        )
+
+        page = html(make_app(questions=(asked,))(Request("GET", "/perguntas")))
+
+        assert "Petz: aceita até 5 caracteres" in page and ">Avançado</textarea>" in page
+        assert 'name="version" value="abc"' in page
+
+    def test_a_question_answered_in_another_tab_keeps_the_typed_text(self, make_app, answers_path):
+        app = make_app()
+        app(Request("POST", "/perguntas", form={"question": "Possui CNH?", "answer": "Sim", "version": ""}))
+        before = answers_path.read_text(encoding="utf-8")
+
+        response = app(Request("POST", "/perguntas", form={"question": "Possui CNH?", "answer": "Outra coisa"}))
+
+        assert response.status == 409 and "Outra coisa" in html(response)
+        assert answers_path.read_text(encoding="utf-8") == before
 
 
 class TestOtherRoutes:

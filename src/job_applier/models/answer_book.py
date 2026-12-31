@@ -1,3 +1,4 @@
+import hashlib
 from typing import Self
 
 from pydantic import Field, model_validator
@@ -15,6 +16,11 @@ class Answer(StrictModel):
     id: Slug
     patterns: list[NonEmptyText] = Field(min_length=1)
     answer: LocalizedText | None = None
+
+    @property
+    def version(self) -> str:
+        """Identifica o conteúdo, para nunca gravar por cima de uma mudança que a pessoa não viu."""
+        return hashlib.sha256(self.model_dump_json().encode("utf-8")).hexdigest()[:16]
 
 
 class YearsArea(StrictModel):

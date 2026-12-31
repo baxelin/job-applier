@@ -14,8 +14,10 @@ class DailyReportText:
         if summary.has_responses:
             lines += ["", *self._responses(summary)]
         if summary.open_questions:
-            lines += ["", "Perguntas que travam vagas (responder em personal/respostas.json):"]
+            lines += ["", "Perguntas que travam vagas (responda no painel, em Perguntas pendentes):"]
             lines += [self._question(question, summary) for question in summary.open_questions]
+        if summary.answered_questions:
+            lines += ["", f"Perguntas já respondidas, esperando nova tentativa: {len(summary.answered_questions)}"]
         return "\n".join(lines)
 
     @staticmethod
